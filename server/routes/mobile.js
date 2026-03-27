@@ -3,7 +3,11 @@ const router  = require('express').Router();
 const os      = require('os');
 const QRCode  = require('qrcode');
 
-const PORT = process.env.PORT || 3000;
+const PORT      = process.env.PORT || 3000;
+const VITE_PORT = 5173;
+// In dev: running via `node server/index.js` (no Electron). In prod: inside Electron.
+const isDev     = !process.versions.electron;
+const TARGET_PORT = isDev ? VITE_PORT : PORT;
 
 // ── Tunnel state ──────────────────────────────────────────────────────────────
 let _tunnelStop   = null;
@@ -25,8 +29,11 @@ function getLocalIP() {
 
 // GET /api/mobile/local
 router.get('/local', async (_req, res) => {
-    const url = `http://${getLocalIP()}:${PORT}`;
-    const qr  = await QRCode.toDataURL(url, { width: 260, margin: 2 });
+    const ip   = getLocalIP();
+    // In dev: Vite serves the full app on VITE_PORT; in prod: Express on PORT
+    const port = isDev ? VITE_PORT : PORT;
+    const url  = `http://${ip}:${port}`;
+    const qr   = await QRCode.toDataURL(url, { width: 260, margin: 2 });
     res.json({ url, qr });
 });
 
@@ -89,7 +96,7 @@ async function startCloudflare() {
         }
 
         const { Tunnel } = require('cloudflared');
-        const t = Tunnel.quick(`http://localhost:${PORT}`);
+        const t = Tunnel.quick(`http://localhost:${TARGET_PORT}`);
 
         _tunnelStop = () => { try { t.stop(); } catch (_) {} };
 
@@ -133,7 +140,7 @@ async function startNgrok() {
     try {
         const ngrok = await import('@ngrok/ngrok');
         const listener = await ngrok.default.connect({
-            addr: PORT,
+            addr: TARGET_PORT,
             onStatusChange: (status) => {
                 console.log(`[Mobile] ngrok status: ${status}`);
             },
@@ -165,7 +172,7 @@ async function fallbackToNgrok() {
         console.log('[Mobile] Cloudflare failed, trying ngrok as alternative...');
         try {
             const ngrok = await import('@ngrok/ngrok');
-            const listener = await ngrok.default.connect({ addr: PORT });
+            const listener = await ngrok.default.connect({ addr: TARGET_PORT });
             _altTunnelUrl = listener.url();
             console.log('[Mobile] Alternative ngrok URL available:', _altTunnelUrl);
         } catch (err) {

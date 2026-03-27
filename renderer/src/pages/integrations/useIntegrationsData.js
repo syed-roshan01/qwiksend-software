@@ -3,11 +3,11 @@ import { api } from '../../api.js';
 
 const EMPTY_CONFIG = {
     publicAppUrl: '',
-    shopify: { enabled: false, storeUrl: '', accessToken: '', webhookSecret: '' },
+    shopify: { enabled: false, storeUrl: '', accessToken: '', webhookSecret: '', skipWebhookVerification: false },
     woocommerce: { enabled: false, siteUrl: '', consumerKey: '', consumerSecret: '' },
     cartRecovery: {
         enabled: true,
-        delayMinutes: 30,
+        delayMinutes: 1,
         retryDelayMinutes: 15,
         maxRetries: 3,
         messageMode: 'text',
@@ -150,23 +150,30 @@ export function useIntegrationsData(showToast) {
                 publicAppUrl: String(config.publicAppUrl || '').trim(),
                 cartRecovery: {
                     ...config.cartRecovery,
-                    delayMinutes: Math.max(10, Number(config.cartRecovery.delayMinutes || 30)),
-                    retryDelayMinutes: Math.max(10, Number(config.cartRecovery.retryDelayMinutes || 15)),
+                    delayMinutes: Math.max(1, Number(config.cartRecovery.delayMinutes || 1)),
+                    retryDelayMinutes: Math.max(1, Number(config.cartRecovery.retryDelayMinutes || 1)),
                     maxRetries: Math.max(0, Number(config.cartRecovery.maxRetries || 3)),
                 },
             };
 
             const saved = await api.saveIntegrationsConfig(payload);
+            const { _webhookSynced, _webhookError, ...cleanSaved } = saved;
             setConfig({
                 ...EMPTY_CONFIG,
-                ...saved,
-                publicAppUrl: typeof saved?.publicAppUrl === 'string' ? saved.publicAppUrl : '',
-                shopify: { ...EMPTY_CONFIG.shopify, ...(saved.shopify || {}) },
-                woocommerce: { ...EMPTY_CONFIG.woocommerce, ...(saved.woocommerce || {}) },
-                cartRecovery: { ...EMPTY_CONFIG.cartRecovery, ...(saved.cartRecovery || {}) },
+                ...cleanSaved,
+                publicAppUrl: typeof cleanSaved?.publicAppUrl === 'string' ? cleanSaved.publicAppUrl : '',
+                shopify: { ...EMPTY_CONFIG.shopify, ...(cleanSaved.shopify || {}) },
+                woocommerce: { ...EMPTY_CONFIG.woocommerce, ...(cleanSaved.woocommerce || {}) },
+                cartRecovery: { ...EMPTY_CONFIG.cartRecovery, ...(cleanSaved.cartRecovery || {}) },
             });
             dirtyRef.current = false;
-            showToast('Integration settings saved', 'success');
+            if (_webhookSynced) {
+                showToast('Settings saved & webhooks configured automatically', 'success');
+            } else if (_webhookError) {
+                showToast(`Settings saved — webhook sync failed: ${_webhookError}`, 'error');
+            } else {
+                showToast('Integration settings saved', 'success');
+            }
             await refreshStatus('all');
             return true;
         } catch (e) {

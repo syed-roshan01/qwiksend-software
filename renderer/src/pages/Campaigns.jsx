@@ -258,12 +258,12 @@ export default function Campaigns() {
 
             <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
                 <input
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                     placeholder="Search campaigns..."
                     value={campaignSearch}
                     onChange={(e) => setCampaignSearch(e.target.value)}
                 />
-                <select value={campaignFilter} onChange={(e) => setCampaignFilter(e.target.value)} style={{ minWidth: 150 }}>
+                <select value={campaignFilter} onChange={(e) => setCampaignFilter(e.target.value)} style={{ flex: '0 0 160px' }}>
                     <option value="all">All</option>
                     <option value="draft">Draft</option>
                     <option value="running">Running</option>

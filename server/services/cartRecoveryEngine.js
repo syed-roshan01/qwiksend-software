@@ -247,17 +247,16 @@ async function processDueEntries() {
         const due = entries.filter((e) => {
             const eligibleState = e.status === 'event' || e.status === 'failed';
             if (!eligibleState) return false;
-            
-            // For event entries: check immediately if older than the delay period, OR if nextSendAt is due
-            if (e.status === 'event') {
-                const createdAt = new Date(e.createdAt || e.lastEventAt).getTime();
-                const delayMs = Math.max(10, Number(cartCfg.delayMinutes || 30)) * 60 * 1000;
-                const ageMs = now - createdAt;
-                if (ageMs >= delayMs) return true; // Old enough to evaluate conversion
-            }
-            
-            if (!e.nextSendAt) return false;
-            return new Date(e.nextSendAt).getTime() <= now;
+
+            // Primary: nextSendAt is the authoritative scheduled time
+            if (e.nextSendAt) return new Date(e.nextSendAt).getTime() <= now;
+
+            // Fallback for entries with no nextSendAt (legacy or unexpected state):
+            // use lastEventAt (server-assigned time) not createdAt (from Shopify payload,
+            // which can be a past timestamp and would cause premature processing)
+            const receivedAt = new Date(e.lastEventAt || e.createdAt).getTime();
+            const delayMs = Math.max(1, Number(cartCfg.delayMinutes || 1)) * 60 * 1000;
+            return (now - receivedAt) >= delayMs;
         });
 
         if (!due.length) return;
@@ -269,18 +268,20 @@ async function processDueEntries() {
 
             const phone = sanitizePhone(entry.phone);
             if (phone.length < 10) {
-                entry.status = 'failed';
-                entry.lastError = 'Invalid phone number';
-                entry.retries = Number(entry.retries || 0) + 1;
-                const retryDelay = Math.max(10, Number(cartCfg.retryDelayMinutes || 15));
-                entry.nextSendAt = new Date(Date.now() + retryDelay * 60 * 1000).toISOString();
+                // No valid phone — delete this entry rather than retrying forever
+                const idx = entries.indexOf(entry);
+                if (idx !== -1) entries.splice(idx, 1);
+                console.log(`[CartRecoveryEngine] Entry ${entry.id} (${entry.customerName || 'unknown'}) has no phone — deleted`);
                 continue;
             }
 
             if (Number(entry.retries || 0) > Number(cartCfg.maxRetries || 3)) {
-                entry.status = 'failed';
+                // Verification failed too many times — assume abandoned so recovery flow can proceed
+                entry.funnelStage = 'abandoned';
+                entry.status = 'abandoned';
                 entry.nextSendAt = null;
-                entry.lastError = 'Max retries reached';
+                entry.lastError = 'Shopify verification failed after max retries — assumed abandoned';
+                console.warn(`[CartRecoveryEngine] Entry ${entry.id} (${entry.customerName || entry.phone}) exceeded max retries — promoted to abandoned`);
                 continue;
             }
 
@@ -293,24 +294,31 @@ async function processDueEntries() {
                     entry.recoveredAt = new Date().toISOString();
                     entry.nextSendAt = null;
                     entry.lastError = null;
+                    console.log(`[CartRecoveryEngine] Entry ${entry.id} (${entry.customerName || entry.phone}) — converted, marked recovered`);
                     continue;
                 }
-                // Not converted in Shopify after delay window: promote to abandoned for recovery.
+                // Not converted in Shopify after delay window: promote to abandoned
                 entry.funnelStage = 'abandoned';
                 entry.status = 'abandoned';
                 entry.lastError = verification.reason || null;
                 entry.nextSendAt = null;
+                console.log(`[CartRecoveryEngine] Entry ${entry.id} (${entry.customerName || entry.phone}) — not converted, promoted to abandoned`);
             } catch (err) {
-                entry.status = 'failed';
                 entry.retries = Number(entry.retries || 0) + 1;
                 entry.lastError = err.message;
 
                 const maxRetries = Math.max(0, Number(cartCfg.maxRetries || 3));
                 if (entry.retries > maxRetries) {
+                    // Too many API failures — assume abandoned rather than staying stuck
+                    entry.funnelStage = 'abandoned';
+                    entry.status = 'abandoned';
                     entry.nextSendAt = null;
+                    console.warn(`[CartRecoveryEngine] Entry ${entry.id} (${entry.customerName || entry.phone}) — verification error (${err.message}), retries exhausted, promoted to abandoned`);
                 } else {
-                    const retryDelay = Math.max(10, Number(cartCfg.retryDelayMinutes || 15));
+                    entry.status = 'failed';
+                const retryDelay = Math.max(1, Number(cartCfg.retryDelayMinutes || 1));
                     entry.nextSendAt = new Date(Date.now() + retryDelay * 60 * 1000).toISOString();
+                    console.warn(`[CartRecoveryEngine] Entry ${entry.id} — verification error (${err.message}), retry ${entry.retries}/${maxRetries}`);
                 }
                 continue;
             }

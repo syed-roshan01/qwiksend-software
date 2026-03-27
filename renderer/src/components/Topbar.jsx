@@ -121,7 +121,7 @@ export default function Topbar({ onMenuClick }) {
 
     const meta = PAGE_META[location.pathname]
         || (location.pathname.startsWith('/integrations') ? PAGE_META['/integrations'] : null)
-        || { title: 'Zyqora', sub: '' };
+        || { title: 'QwikSend', sub: '' };
     const isExpiring = license?.valid && !license?.isLifetime && license?.daysLeft != null && license?.daysLeft <= 7;
     const isUrgent   = isExpiring && license?.daysLeft <= 2;
 

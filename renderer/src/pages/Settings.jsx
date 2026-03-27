@@ -8,7 +8,7 @@ const DEFAULTS = {
     batchEnabled: true, batchSize: 20, batchPauseMin: 60, batchPauseMax: 120,
     dailyLimitEnabled: true, dailyLimit: 50,
     typingEnabled: true, typingMin: 2, typingMax: 5,
-    companyName: 'Zyqora', companyPhone: '9972200910', companyEmail: 'support@zyqora.in', companyWebsite: 'zyqora.in',
+    companyName: 'QwikSend', companyPhone: '9972200910', companyEmail: 'support@qwiksend.com', companyWebsite: 'qwiksend.com',
     // Smart Protection
     smartProtection: false,
     timeWindowEnabled: false, timeWindowStart: '09:00', timeWindowEnd: '19:00',
@@ -86,6 +86,12 @@ export default function Settings() {
     const [saved,   setSaved]   = useState(false);
     const [loading, setLoading] = useState(true);
 
+    // Auto Run timing config (stored in auto_run.json)
+    const AR_TIMING_DEFAULTS = { typingEnabled: true, typingMin: 3, typingMax: 8, messageIntervalSeconds: 30, batchSize: 10, batchRestSeconds: 120 };
+    const [arCfg, setArCfg] = useState(AR_TIMING_DEFAULTS);
+    const [arSaved, setArSaved] = useState(false);
+    const setAr = (key, val) => setArCfg(p => ({ ...p, [key]: val }));
+
     // Keep-awake effect — sync with Electron whenever the setting changes
     useEffect(() => {
         if (window.electronAPI?.setKeepAwake) {
@@ -124,11 +130,12 @@ export default function Settings() {
     }, [theme]);
 
     useEffect(() => {
-        Promise.all([api.getSettings(), api.getDailyStats(), api.getHookNumbers()])
-            .then(([sett, d, h]) => {
+        Promise.all([api.getSettings(), api.getDailyStats(), api.getHookNumbers(), api.getAutoRunConfig()])
+            .then(([sett, d, h, ar]) => {
                 setS({ ...DEFAULTS, ...sett });
                 setDaily(d);
                 setHooks(Array.isArray(h) ? h : []);
+                if (ar) setArCfg(prev => ({ ...prev, ...ar }));
             })
             .catch(() => {})
             .finally(() => setLoading(false));
@@ -151,6 +158,14 @@ export default function Settings() {
             setS(res);
             setSaved(true); setTimeout(() => setSaved(false), 2000);
             showToast('Settings saved');
+        } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function saveAutoRunTiming() {
+        try {
+            await api.saveAutoRunConfig(arCfg);
+            setArSaved(true); setTimeout(() => setArSaved(false), 2000);
+            showToast('Auto Run timing saved');
         } catch (e) { showToast(e.message, 'error'); }
     }
 
@@ -420,7 +435,7 @@ export default function Settings() {
                         <div className="settings-inputs" style={{ marginTop: 14, paddingTop: 14 }}>
                             <div className="form-group-inline" style={{ flex: 1, minWidth: 200 }}>
                                 <label>Company Name</label>
-                                <input type="text" value="Zyqora" readOnly style={{ width: '100%', opacity: .7, cursor: 'not-allowed' }} />
+                                <input type="text" value="QwikSend" readOnly style={{ width: '100%', opacity: .7, cursor: 'not-allowed' }} />
                             </div>
                             <div className="form-group-inline" style={{ flex: 1, minWidth: 180 }}>
                                 <label>Mobile Number</label>
@@ -428,11 +443,11 @@ export default function Settings() {
                             </div>
                             <div className="form-group-inline" style={{ flex: 1, minWidth: 200 }}>
                                 <label>Email</label>
-                                <input type="email" value="support@zyqora.in" readOnly style={{ width: '100%', opacity: .7, cursor: 'not-allowed' }} />
+                                <input type="email" value="support@qwiksend.com" readOnly style={{ width: '100%', opacity: .7, cursor: 'not-allowed' }} />
                             </div>
                             <div className="form-group-inline" style={{ flex: 1, minWidth: 200 }}>
                                 <label>Website</label>
-                                <input type="text" value="zyqora.in" readOnly style={{ width: '100%', opacity: .7, cursor: 'not-allowed' }} />
+                                <input type="text" value="qwiksend.in" readOnly style={{ width: '100%', opacity: .7, cursor: 'not-allowed' }} />
                             </div>
                         </div>
                     </div>
@@ -605,6 +620,65 @@ export default function Settings() {
                             💡 Click a phase to set the daily limit. Increase only after successfully sending at the lower limit for the full period without any warnings.
                         </p>
                     </div>
+
+                    {/* ── Auto Run Anti-Ban & Timing ── */}
+                    <div className="settings-block">
+                        <div className="settings-block-head">
+                            <div>
+                                <div className="settings-block-title-row">
+                                    <h3>🤖 Auto Run Anti-Ban &amp; Timing</h3>
+                                </div>
+                                <p className="settings-block-desc">Typing simulation and send intervals specifically for the Auto Run abandoned cart engine.</p>
+                            </div>
+                            <button className="btn btn-primary btn-sm" onClick={saveAutoRunTiming}>
+                                {arSaved ? '✓ Saved' : 'Save'}
+                            </button>
+                        </div>
+
+                        <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div>
+                                <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 2 }}>Typing Simulation</div>
+                                <div style={{ fontSize: 12.5, color: 'var(--txt3)' }}>Show "typing…" indicator before each Auto Run message</div>
+                            </div>
+                            <label className="toggle-switch">
+                                <input type="checkbox" checked={!!arCfg.typingEnabled} onChange={e => setAr('typingEnabled', e.target.checked)} />
+                                <span className="toggle-slider" />
+                            </label>
+                        </div>
+
+                        {arCfg.typingEnabled && (
+                            <div className="settings-inputs">
+                                <div className="form-group-inline">
+                                    <label>Min typing (sec)</label>
+                                    <input type="number" min="1" max="30" value={arCfg.typingMin} onChange={e => setAr('typingMin', Number(e.target.value))} />
+                                </div>
+                                <div className="form-group-inline">
+                                    <label>Max typing (sec)</label>
+                                    <input type="number" min="1" max="60" value={arCfg.typingMax} onChange={e => setAr('typingMax', Number(e.target.value))} />
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="settings-inputs">
+                            <div className="form-group-inline">
+                                <label>Delay between messages (sec)</label>
+                                <input type="number" min="5" max="3600" value={arCfg.messageIntervalSeconds} onChange={e => setAr('messageIntervalSeconds', Number(e.target.value))} />
+                            </div>
+                            <div className="form-group-inline">
+                                <label>Batch size (messages)</label>
+                                <input type="number" min="1" max="100" value={arCfg.batchSize} onChange={e => setAr('batchSize', Number(e.target.value))} />
+                            </div>
+                            <div className="form-group-inline">
+                                <label>Batch rest (sec)</label>
+                                <input type="number" min="30" max="7200" value={arCfg.batchRestSeconds} onChange={e => setAr('batchRestSeconds', Number(e.target.value))} />
+                            </div>
+                        </div>
+
+                        <div style={{ marginTop: 4, padding: '10px 14px', background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12.5, color: 'var(--txt3)', lineHeight: 1.6 }}>
+                            Waits <strong style={{ color: 'var(--txt)' }}>{arCfg.messageIntervalSeconds}s</strong> between each Auto Run message. After <strong style={{ color: 'var(--txt)' }}>{arCfg.batchSize}</strong> messages, pauses <strong style={{ color: 'var(--txt)' }}>{arCfg.batchRestSeconds}s</strong> before the next batch.
+                        </div>
+                    </div>
+
                 </div>
             </>)}
 
@@ -632,7 +706,7 @@ export default function Settings() {
                                         />
                                     </div>
                                     <p className="settings-block-desc">
-                                        When enabled, Zyqora tells Windows not to put this computer to sleep.
+                                        When enabled, QwikSend tells Windows not to put this computer to sleep.
                                         Campaigns, chatbot flows, and auto-replies will keep running even if you
                                         walk away from the keyboard. Remember to turn this off when you're done.
                                     </p>
@@ -676,7 +750,7 @@ export default function Settings() {
                                 {[
                                     { icon: '🔒', title: 'Blocks system sleep only', desc: 'The setting uses Windows / macOS power management to prevent the OS from suspending the process. Your screen may still dim or turn off — that\'s fine.' },
                                     { icon: '⚡', title: 'Takes effect immediately', desc: 'As soon as you toggle it ON and save, the blocker activates. You don\'t need to restart the app.' },
-                                    { icon: '💾', title: 'Saved across sessions', desc: 'The setting is saved to your configuration. It will re-activate automatically each time you open Zyqora.' },
+                                    { icon: '💾', title: 'Saved across sessions', desc: 'The setting is saved to your configuration. It will re-activate automatically each time you open QwikSend.' },
                                     { icon: '⚠️', title: 'Turn off when not needed', desc: 'Keeping the system awake 24/7 uses more power. Disable it when you\'re done with automation to let your computer sleep normally.' },
                                 ].map(({ icon, title, desc }) => (
                                     <div key={title} style={{ display: 'flex', gap: 12 }}>
@@ -914,7 +988,7 @@ export default function Settings() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                             <div style={{ fontSize: 48 }}>📦</div>
                             <div>
-                                <div style={{ fontWeight: 700, fontSize: 16 }}>Zyqora</div>
+                                <div style={{ fontWeight: 700, fontSize: 16 }}>QwikSend</div>
                                 <div style={{ color: 'var(--txt3)', fontSize: 13, marginTop: 2 }}>
                                     Current version: <strong style={{ color: 'var(--green)' }}>1.0.0</strong>
                                 </div>
@@ -1134,14 +1208,10 @@ export default function Settings() {
                                     This will permanently delete:
                                 </div>
                                 <ul style={{ fontSize: 12.5, color: 'var(--txt2)', paddingLeft: 18, lineHeight: 1.9 }}>
-                                    <li>All contacts</li>
                                     <li>All message templates</li>
                                     <li>All campaigns &amp; history</li>
-                                    <li>All groups</li>
-                                    <li>All chatbot flows &amp; logs</li>
-                                    <li>All opt-out records &amp; auto-reply rules</li>
-                                    <li>All hook numbers</li>
                                     <li>All live chat conversations</li>
+                                    <li>All hook numbers</li>
                                 </ul>
                                 <div style={{ marginTop: 6, fontSize: 12, color: 'var(--txt3)' }}>
                                     Device connections and anti-ban settings are preserved.
@@ -1214,12 +1284,7 @@ export default function Settings() {
 
                         {[
                             {
-                                icon: '👥', label: 'Contacts',
-                                fix: 'Contact list not loading, duplicate or corrupt contacts.',
-                                action: () => supportFix('Contacts', api.deleteSupportContacts),
-                            },
-                            {
-                                icon: '📝', label: 'Templates',
+                                icon: '�', label: 'Templates',
                                 fix: 'Templates not loading, editor crashes, corrupt template data.',
                                 action: () => supportFix('Templates', api.deleteSupportTemplates),
                             },
@@ -1229,34 +1294,14 @@ export default function Settings() {
                                 action: () => supportFix('Campaigns', api.deleteSupportCampaigns),
                             },
                             {
-                                icon: '🤖', label: 'Chatbot Flows',
-                                fix: 'Chatbot not responding, flow errors, stuck conversations.',
-                                action: () => supportFix('Chatbot Flows', api.deleteSupportChatbot),
-                            },
-                            {
-                                icon: '↩️', label: 'Auto Reply Rules',
-                                fix: 'Auto replies not triggering, rule errors, duplicate replies.',
-                                action: () => supportFix('Auto Reply Rules', api.deleteSupportAutoReply),
-                            },
-                            {
-                                icon: '👥', label: 'Groups',
-                                fix: 'Group list not loading, sync errors.',
-                                action: () => supportFix('Groups', api.deleteSupportGroups),
-                            },
-                            {
-                                icon: '🚫', label: 'Opt-Out Records',
-                                fix: 'Opt-out list not working, unsubscribe records corrupt.',
-                                action: () => supportFix('Opt-Out Records', api.deleteSupportOptout),
-                            },
-                            {
                                 icon: '💬', label: 'Live Chat History',
                                 fix: 'Live chat not loading, conversation history errors.',
                                 action: () => supportFix('Live Chat History', api.deleteSupportLiveChat),
                             },
                             {
-                                icon: '🤝', label: 'Trust Builder Sessions',
-                                fix: 'Trust builder not starting, session data errors.',
-                                action: () => supportFix('Trust Builder Sessions', api.deleteSupportTrustBuilder),
+                                icon: '🛒', label: 'Cart Events',
+                                fix: 'Clear all abandoned, recovered, and pending cart recovery events. Useful for resetting test data.',
+                                action: () => supportFix('Cart Events', api.deleteSupportCartEvents),
                             },
                         ].map(({ icon, label, fix, action }) => (
                             <div key={label} className="settings-block" style={{ borderColor: 'rgba(248,81,73,.2)' }}>

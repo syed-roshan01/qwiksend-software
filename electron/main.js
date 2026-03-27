@@ -9,24 +9,24 @@ ipcMain.handle('set-keep-awake', (_event, enabled) => {
     if (enabled) {
         if (_psbId === null) {
             _psbId = powerSaveBlocker.start('prevent-app-suspension');
-            console.log('[Zyqora] Keep-awake enabled, blocker id:', _psbId);
+            console.log('[QwikSend] Keep-awake enabled, blocker id:', _psbId);
         }
     } else {
         if (_psbId !== null && powerSaveBlocker.isStarted(_psbId)) {
             powerSaveBlocker.stop(_psbId);
-            console.log('[Zyqora] Keep-awake disabled');
+            console.log('[QwikSend] Keep-awake disabled');
         }
         _psbId = null;
     }
     return { ok: true };
 });
 
-const isDev = process.env.NODE_ENV === 'development';
+const isDev = !app.isPackaged;
 const PORT  = process.env.PORT || 3000;
 
 // ── Route all user data to AppData so updates never wipe contacts/sessions ────
 if (!isDev) {
-    process.env.ZYQORA_DATA = app.getPath('userData');
+    process.env.QWIKSEND_DATA = app.getPath('userData');
 
     // cloudflared uses __dirname to find its binary, which resolves to inside
     // app.asar (not spawnable). Override with the real unpacked path.
@@ -45,7 +45,7 @@ if (!isDev) {
     );
     
     process.env.CLOUDFLARED_BIN = cloudflaredBin;
-    console.log('[Zyqora] cloudflared binary path:', cloudflaredBin);
+    console.log('[QwikSend] cloudflared binary path:', cloudflaredBin);
 }
 
 // ── Prevent multiple instances ────────────────────────────────────────────────
@@ -67,7 +67,7 @@ require('../server/index.js');
 let mainWindow;
 
 function createWindow() {
-    const iconPath = path.join(__dirname, '..', 'renderer', 'public', 'zyqora-icon-256.png');
+    const iconPath = path.join(__dirname, '..', 'renderer', 'public', 'qwiksend-icon-256.png');
 
     mainWindow = new BrowserWindow({
         width:  1400,
@@ -75,7 +75,7 @@ function createWindow() {
         minWidth:  1024,
         minHeight: 640,
         icon:  iconPath,
-        title: 'Zyqora',
+        title: 'QwikSend',
         webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
         const sett = await storage.getSettings();
         if (sett.keepAwakeEnabled) {
             _psbId = powerSaveBlocker.start('prevent-app-suspension');
-            console.log('[Zyqora] Keep-awake restored on startup, id:', _psbId);
+            console.log('[QwikSend] Keep-awake restored on startup, id:', _psbId);
         }
     } catch (_) {}
 

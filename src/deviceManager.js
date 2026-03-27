@@ -4,8 +4,8 @@ const fs = require('fs');
 const WhatsAppManager = require('./whatsapp');
 const storage = require('./storage');
 
-const AUTH_BASE = process.env.ZYQORA_DATA
-    ? require('path').join(process.env.ZYQORA_DATA, 'auth_info')
+const AUTH_BASE = process.env.QWIKSEND_DATA
+    ? require('path').join(process.env.QWIKSEND_DATA, 'auth_info')
     : path.join(__dirname, '..', 'data', 'auth_info');
 
 class DeviceManager extends EventEmitter {

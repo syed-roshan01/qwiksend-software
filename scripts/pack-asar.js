@@ -80,15 +80,15 @@ function getFileDataOffset(header) {
 // ─── Honeypot decoy file content ─────────────────────────────────────────────
 // These are REAL, readable files injected into the ASAR at paths that
 // attackers and AI tools will target first. The content is a copyright
-// warning redirecting to zyqora.in — making it impossible to get useful
+// warning redirecting to qwiksend.com — making it impossible to get useful
 // information and deterring AI-assisted cracking attempts.
 const HONEYPOT_NOTICE = `/**
  * ╔══════════════════════════════════════════════════════════════════════╗
  * ║                                                                      ║
- * ║          Z Y Q O R A   —   PROPRIETARY SOFTWARE                     ║
+ * ║          Q W I K S E N D   —   PROPRIETARY SOFTWARE                 ║
  * ║                                                                      ║
  * ║  This software and all its components are the exclusive property     ║
- * ║  of Zyqora Technologies. All rights reserved.                        ║
+ * ║  of QwikSend Technologies. All rights reserved.                      ║
  * ║                                                                      ║
  * ║  Unauthorized copying, modification, decompilation, reverse          ║
  * ║  engineering, redistribution, or use of this software or any         ║
@@ -97,12 +97,12 @@ const HONEYPOT_NOTICE = `/**
  * ║  and computer fraud laws.                                            ║
  * ║                                                                      ║
  * ║  To obtain a legitimate license, visit:                              ║
- * ║  ➜  https://zyqora.in                                                ║
+ * ║  ➜  https://qwiksend.com                                            ║
  * ║                                                                      ║
  * ║  For support or licensing inquiries, contact:                        ║
- * ║  ➜  support@zyqora.in                                                ║
+ * ║  ➜  support@qwiksend.com                                            ║
  * ║                                                                      ║
- * ║  © 2026 Zyqora Technologies. All rights reserved.                   ║
+ * ║  © 2026 QwikSend Technologies. All rights reserved.                 ║
  * ║                                                                      ║
  * ╚══════════════════════════════════════════════════════════════════════╝
  *
@@ -112,16 +112,16 @@ const HONEYPOT_NOTICE = `/**
  *   - You are reading an intentional honeypot file.
  *   - The actual implementation is protected by V8 bytecode (*.jsc).
  *   - There is nothing here that will help you bypass the license system.
- *   - Zyqora Technologies reserves the right to pursue legal action
+ *   - QwikSend Technologies reserves the right to pursue legal action
  *     against any individual or organization that violates these terms.
  *
  * The only legitimate way to use this software is to purchase a license
- * at https://zyqora.in
+ * at https://qwiksend.com
  */
 'use strict';
 throw new Error(
-    '[Zyqora] Unauthorized access detected. ' +
-    'This software is proprietary. Visit https://zyqora.in to purchase a license.'
+    '[QwikSend] Unauthorized access detected. ' +
+    'This software is proprietary. Visit https://qwiksend.com to purchase a license.'
 );
 `;
 

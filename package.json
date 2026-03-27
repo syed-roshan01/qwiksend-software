@@ -1,7 +1,7 @@
 {
-  "name": "zyqora",
+  "name": "qwiksend",
   "version": "1.0.1",
-  "description": "Zyqora — WhatsApp Desktop Automation Platform",
+  "description": "QwikSend — WhatsApp Desktop Automation Platform",
   "main": "electron/main.js",
   "type": "commonjs",
   "scripts": {
@@ -15,10 +15,10 @@
     "build:exe:dir": "npm run build:react && electron-builder --win --dir"
   },
   "build": {
-    "appId": "com.zyqora.app",
-    "productName": "Zyqora",
-    "copyright": "Copyright © 2026 Zyqora Technologies",
-    "icon": "renderer/public/zyqora-icon-256.png",
+    "appId": "com.qwiksend.app",
+    "productName": "QwikSend",
+    "copyright": "Copyright © 2026 QwikSend Technologies",
+    "icon": "renderer/public/qwiksend-icon-256.png",
     "compression": "normal",
     "afterSign": "scripts/pack-asar.js",
     "asar": true,
@@ -49,10 +49,10 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "renderer/public/zyqora-icon-256.png",
-      "legalTrademarks": "Zyqora Technologies",
+      "icon": "renderer/public/qwiksend-icon-256.png",
+      "legalTrademarks": "QwikSend Technologies",
       "signtoolOptions": {
-        "publisherName": "Zyqora Technologies"
+        "publisherName": "QwikSend Technologies"
       }
     },
     "nsis": {
@@ -61,7 +61,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Zyqora",
+      "shortcutName": "QwikSend",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     }
@@ -69,9 +69,9 @@
   "keywords": [
     "whatsapp",
     "automation",
-    "zyqora"
+    "qwiksend"
   ],
-  "author": "Zyqora Technologies",
+  "author": "QwikSend Technologies",
   "license": "ISC",
   "dependencies": {
     "@fadzzzslebew/baileys": "^0.1.1",

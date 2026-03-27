@@ -33,6 +33,7 @@ import ShopifyIntegration from './pages/ShopifyIntegration.jsx';
 import WooCommerceIntegration from './pages/WooCommerceIntegration.jsx';
 import IntegrationManagement from './pages/IntegrationManagement.jsx';
 import LicensePortal from './pages/LicensePortal.jsx';
+import AutoRun from './pages/AutoRun.jsx';
 
 export default function App() {
     const { license, toast } = useApp();
@@ -59,11 +60,11 @@ export default function App() {
                 <div className="splash-corner splash-corner--bl" />
                 <div className="splash-corner splash-corner--br" />
                 <div className="splash-logo-wrap">
-                    <img src="/zyqora-logo.png" alt="Zyqora"
+                    <img src="/qwiksend-logo.png" alt="QwikSend"
                         onError={e => { e.target.style.display='none'; }}
                     />
                 </div>
-                <div className="splash-title">Zyqora</div>
+                <div className="splash-title">QwikSend</div>
                 <div className="splash-sub">WhatsApp Desktop Automation</div>
                 <div className="splash-spinner-ring"></div>
                 <div className="splash-loading-text">Initializing system...</div>
@@ -94,6 +95,7 @@ export default function App() {
                     <Route path="/integrations/woocommerce" element={<WooCommerceIntegration />} />
                     <Route path="/integrations/shopify/manage" element={<IntegrationManagement source="shopify" title="Shopify" />} />
                     <Route path="/integrations/woocommerce/manage" element={<IntegrationManagement source="woocommerce" title="WooCommerce" />} />
+                    <Route path="/auto-run" element={<AutoRun />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/zyq" element={<LicensePortal />} />
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />

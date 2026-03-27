@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
 import RecentCartEvents from '../components/integrations/RecentCartEvents.jsx';
 import AbandonedCartsList from '../components/integrations/AbandonedCartsList.jsx';
 import { useIntegrationsData } from './integrations/useIntegrationsData.js';
+import { api } from '../api.js';
 
 const panelStyle = {
     background: 'var(--bg2)',
@@ -18,6 +19,11 @@ export default function IntegrationManagement({ source = 'shopify', title = 'Int
     const { showToast } = useApp();
     const [activeListTab, setActiveListTab] = useState('events');
     const { checkoutEvents, abandonedEntries, markRecovered, moveToAbandoned } = useIntegrationsData(showToast);
+    const [autoRunEnabled, setAutoRunEnabled] = useState(false);
+
+    useEffect(() => {
+        api.getAutoRunConfig().then(c => { if (c) setAutoRunEnabled(!!c.enabled); }).catch(() => {});
+    }, []);
 
     const sourceKey = String(source || '').toLowerCase();
 
@@ -51,7 +57,7 @@ export default function IntegrationManagement({ source = 'shopify', title = 'Int
             </div>
 
             <div style={panelStyle}>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <button
                         className={`btn ${activeListTab === 'events' ? 'btn-primary' : 'btn-ghost'}`}
                         type="button"
@@ -73,6 +79,19 @@ export default function IntegrationManagement({ source = 'shopify', title = 'Int
                     >
                         Recovered ({sourceRecovered.length})
                     </button>
+
+                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: autoRunEnabled ? 'var(--green)' : 'var(--txt3)', background: 'var(--bg3)', border: `1.5px solid ${autoRunEnabled ? 'rgba(37,211,102,.35)' : 'var(--border)'}`, borderRadius: 8, padding: '6px 14px', transition: 'all .25s', flexShrink: 0 }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                            stroke={autoRunEnabled ? 'var(--green)' : 'var(--txt3)'} strokeWidth="2.5"
+                            strokeLinecap="round" strokeLinejoin="round"
+                            style={{ animation: autoRunEnabled ? 'spin 1.4s linear infinite' : 'none', transition: 'stroke .25s', flexShrink: 0 }}
+                        >
+                            <polyline points="23 4 23 10 17 10"/>
+                            <polyline points="1 20 1 14 7 14"/>
+                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                        </svg>
+                        {autoRunEnabled ? 'Auto Run Active' : 'Auto Run Off'}
+                    </span>
                 </div>
                 <p style={{ marginTop: 10, marginBottom: 0, fontSize: 12, color: 'var(--txt3)' }}>
                     Entries move from Checkout Events to Abandoned Checkouts after worker validation. Converted orders appear in Recovered.

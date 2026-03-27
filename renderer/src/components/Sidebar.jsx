@@ -25,6 +25,9 @@ const NAV = [
     { to: '/integrations', label: 'Integrations',
       sub: 'Shopify & WooCommerce',
       icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg> },
+    { to: '/auto-run', label: 'Auto Run',
+      sub: 'Abandoned Cart Automation',
+      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> },
     { to: '/settings', label: 'Safety Settings',
       sub: 'Anti-Ban & Send Limits',
       icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> },
@@ -51,10 +54,10 @@ export default function Sidebar({ open, onClose }) {
             {open && <div className="sidebar-overlay" onClick={onClose} />}
             <aside className={`sidebar${open ? ' sidebar--open' : ''}`}>
                 <div className="sidebar-logo">
-                    <img src="/zyqora-logo.png" alt="Zyqora" style={{ height: 28, width: 'auto', maxWidth: 140 }}
+                    <img src="/qwiksend-logo.png" alt="QwikSend" style={{ height: 92, width: 'auto', maxWidth: 190 }}
                         onError={e => { e.target.style.display='none'; e.target.nextSibling.style.display='inline'; }}
                     />
-                    <span style={{ display: 'none', fontWeight: 800, fontSize: 16, color: 'var(--purple)' }}>Zyqora</span>
+                    <span style={{ display: 'none', fontWeight: 800, fontSize: 16, color: 'var(--purple)' }}>QwikSend</span>
                 </div>
 
                 <nav className="sidebar-nav">

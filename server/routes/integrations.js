@@ -193,6 +193,9 @@ async function syncShopifyWebhooks(cfg, publicAppUrlInput) {
 
     const webhookAddress = `${publicAppUrl}/api/integrations/shopify/webhook`;
     const desiredTopics = ['checkouts/create', 'checkouts/update'];
+    // orders/create provides instant recovery detection but requires read_orders scope.
+    // Registered best-effort: failures are logged but never block checkout webhooks.
+    const optionalTopics = ['orders/create'];
 
     const listWebhooks = async () => {
         const listed = await shopifyAdminRequest(cfg, 'GET', '/webhooks.json');
@@ -269,6 +272,41 @@ async function syncShopifyWebhooks(cfg, publicAppUrlInput) {
         }
     }
 
+    // Best-effort optional topics — failure never blocks checkout webhook registration
+    for (const topic of optionalTopics) {
+        try {
+            const topicHooks = existing.filter((w) => String(w.topic || '').toLowerCase() === topic);
+            const exact = topicHooks.find((w) => sanitizeUrl(w.address) === webhookAddress);
+            if (exact) {
+                actions.push({ topic, action: 'kept', id: exact.id });
+                continue;
+            }
+            if (topicHooks.length > 0) {
+                await shopifyAdminRequest(cfg, 'PUT', `/webhooks/${topicHooks[0].id}.json`, {
+                    webhook: { id: topicHooks[0].id, topic, address: webhookAddress, format: 'json' },
+                });
+                actions.push({ topic, action: 'updated', id: topicHooks[0].id });
+                continue;
+            }
+            const created = await shopifyAdminRequest(cfg, 'POST', '/webhooks.json', {
+                webhook: { topic, address: webhookAddress, format: 'json' },
+            });
+            actions.push({ topic, action: 'created', id: created?.webhook?.id || null });
+        } catch (err) {
+            // Check if it already exists despite the error (duplicate 422)
+            try {
+                const refreshed = await listWebhooks();
+                const exactAfter = findExact(refreshed, topic, webhookAddress);
+                if (exactAfter) {
+                    actions.push({ topic, action: 'kept_existing', id: exactAfter.id });
+                    continue;
+                }
+            } catch (_) {}
+            console.warn(`[Integrations] Optional webhook ${topic} registration failed (non-fatal):`, err.message);
+            actions.push({ topic, action: 'skipped', reason: err.message });
+        }
+    }
+
     return { ok: true, webhookAddress, actions };
 }
 
@@ -283,6 +321,9 @@ function getShopifyWebhookSecret() {
 
 async function verifyShopifyWebhookSignature(req) {
     const cfg = await storage.getIntegrationsConfig();
+    if (cfg?.shopify?.skipWebhookVerification) {
+        return { ok: true, warning: 'Webhook signature verification is disabled (skip enabled in settings)' };
+    }
     const configuredSecret = String(cfg?.shopify?.webhookSecret || '').trim();
     const secret = getShopifyWebhookSecret() || configuredSecret;
     if (!secret) {
@@ -330,6 +371,42 @@ function normalizeCartItems(lineItems) {
         .filter((item) => item.title);
 }
 
+// Background: fetch checkout from Shopify Admin API to retrieve customer name
+// Matches by token first, falls back to phone number matching
+async function enrichCheckoutName(entryId, checkoutToken) {
+    try {
+        const cfg = await storage.getIntegrationsConfig();
+        const data = await shopifyAdminRequest(cfg, 'GET', `/checkouts.json?limit=250`);
+        const checkouts = data?.checkouts || [];
+        // Find the matching checkout by token first, then by phone
+        const all = await storage.getCartRecoveryEntries();
+        const entry = all.find((e) => e.id === entryId);
+        if (!entry) return;
+        const co = checkouts.find((c) => c.token === checkoutToken)
+            || (entry.phone && checkouts.find((c) => {
+                if (!c.phone) return false;
+                const a = String(c.phone).replace(/\D/g, '');
+                const b = String(entry.phone).replace(/\D/g, '');
+                return a.length >= 10 && b.length >= 10 && (a.endsWith(b.slice(-10)) || b.endsWith(a.slice(-10)));
+            }));
+        if (!co) return;
+        const sa = Array.isArray(co.shipping_address) ? null : co.shipping_address;
+        const ba = Array.isArray(co.billing_address)  ? null : co.billing_address;
+        const cu = co.customer || {};
+        const fn = sa?.first_name || ba?.first_name || cu.first_name || '';
+        const ln = sa?.last_name  || ba?.last_name  || cu.last_name  || '';
+        const enrichedName = [fn, ln].filter(Boolean).join(' ').trim()
+            || sa?.name || ba?.name || cu.name || '';
+        if (!enrichedName) return;
+        if (!entry.customerName) {
+            entry.customerName = enrichedName;
+            entry.enrichPending = false;
+            await storage.saveCartRecoveryEntries(all);
+            console.log(`[Integrations] Enriched entry ${entryId} with name "${enrichedName}"`);
+        }
+    } catch (e) { console.warn('[Integrations] enrichCheckoutName error:', e.message); }
+}
+
 function toCartEntry({ source, externalId, checkoutToken, customerName, phone, checkoutLink, cartItems, eventAt, topic }) {
     return {
         id: uuidv4(),
@@ -360,15 +437,21 @@ async function upsertAbandonedCart(entryInput) {
         storage.getIntegrationsConfig(),
     ]);
 
+    // 2-minute window: on every webhook update the countdown restarts from now+2min.
+    // The countdown only starts when we have a name or phone — meaningful data.
+    const EVENT_DELAY_MS = 2 * 60 * 1000;
+    const hasContact = !!(entryInput.customerName || entryInput.phone);
+    const eventNextSendAt = hasContact ? new Date(Date.now() + EVENT_DELAY_MS).toISOString() : null;
+
     const existing = entries.find((e) => e.externalId === entryInput.externalId && e.source === entryInput.source);
-    const delayMinutes = Math.max(10, Number(cfg.cartRecovery?.delayMinutes || 30));
-    const nextSendAt = new Date(Date.now() + delayMinutes * 60 * 1000).toISOString();
 
     if (existing) {
         if (!existing.funnelStage) {
             existing.funnelStage = (existing.status === 'event') ? 'event' : 'abandoned';
         }
         existing.customerName = entryInput.customerName || existing.customerName;
+        if (existing.customerName) existing.enrichPending = false;
+        else if (existing.phone) existing.enrichPending = true;
         existing.phone = entryInput.phone || existing.phone;
         existing.checkoutLink = entryInput.checkoutLink || existing.checkoutLink;
         existing.cartItems = entryInput.cartItems.length ? entryInput.cartItems : existing.cartItems;
@@ -379,28 +462,22 @@ async function upsertAbandonedCart(entryInput) {
             if (existing.funnelStage !== 'abandoned') {
                 existing.funnelStage = 'event';
                 existing.status = 'event';
-
-                // Do not keep postponing processing when repeated checkout/update
-                // events arrive. Preserve the earliest scheduled run.
-                const currentTs = new Date(existing.nextSendAt || 0).getTime();
-                const nextTs = new Date(nextSendAt).getTime();
-                if (!Number.isFinite(currentTs) || currentTs > nextTs) {
-                    existing.nextSendAt = nextSendAt;
-                }
+            }
+            // Restart countdown on every update (only if we now have contact info)
+            const nowHasContact = !!(existing.customerName || existing.phone);
+            if (nowHasContact) {
+                existing.nextSendAt = new Date(Date.now() + EVENT_DELAY_MS).toISOString();
             }
             existing.retries = 0;
             existing.lastError = null;
-
-            if (!existing.nextSendAt) {
-                existing.nextSendAt = nextSendAt;
-            }
         }
         await storage.saveCartRecoveryEntries(entries);
         return existing;
     }
 
     const entry = toCartEntry(entryInput);
-    entry.nextSendAt = nextSendAt;
+    entry.nextSendAt = eventNextSendAt;
+    if (!entry.customerName && entry.phone) entry.enrichPending = true;
     entries.push(entry);
     await storage.saveCartRecoveryEntries(entries);
     return entry;
@@ -527,6 +604,7 @@ router.put('/config', async (req, res) => {
             accessToken: String(incoming.shopify?.accessToken ?? current.shopify?.accessToken ?? '').trim(),
             webhookSecret: String(incoming.shopify?.webhookSecret ?? current.shopify?.webhookSecret ?? '').trim(),
             enabled: incoming.shopify?.enabled ?? current.shopify?.enabled,
+            skipWebhookVerification: !!(incoming.shopify?.skipWebhookVerification ?? current.shopify?.skipWebhookVerification ?? false),
         },
         woocommerce: {
             ...current.woocommerce,
@@ -540,8 +618,8 @@ router.put('/config', async (req, res) => {
             ...current.cartRecovery,
             ...(incoming.cartRecovery || {}),
             enabled: incoming.cartRecovery?.enabled ?? current.cartRecovery?.enabled,
-            delayMinutes: Math.max(10, Number(incoming.cartRecovery?.delayMinutes ?? current.cartRecovery?.delayMinutes ?? 30)),
-            retryDelayMinutes: Math.max(10, Number(incoming.cartRecovery?.retryDelayMinutes ?? current.cartRecovery?.retryDelayMinutes ?? 15)),
+            delayMinutes: Math.max(1, Number(incoming.cartRecovery?.delayMinutes ?? current.cartRecovery?.delayMinutes ?? 1)),
+            retryDelayMinutes: Math.max(1, Number(incoming.cartRecovery?.retryDelayMinutes ?? current.cartRecovery?.retryDelayMinutes ?? 1)),
             maxRetries: Math.max(0, Number(incoming.cartRecovery?.maxRetries ?? current.cartRecovery?.maxRetries ?? 3)),
             messageMode: incoming.cartRecovery?.messageMode === 'template' ? 'template' : 'text',
             templateId: String(incoming.cartRecovery?.templateId ?? current.cartRecovery?.templateId ?? '').trim(),
@@ -551,15 +629,36 @@ router.put('/config', async (req, res) => {
 
     await storage.saveIntegrationsConfig(merged);
 
-    if (merged.shopify?.enabled && merged.shopify?.storeUrl && merged.shopify?.accessToken && merged.publicAppUrl) {
-        try {
-            await syncShopifyWebhooks(merged, merged.publicAppUrl);
-        } catch (err) {
-            console.warn('[Integrations] Shopify webhook auto-sync after config save failed:', err.message);
+    let webhookSynced = false;
+    let webhookError = null;
+
+    if (merged.shopify?.enabled && merged.shopify?.storeUrl && merged.shopify?.accessToken) {
+        // Auto-start tunnel when no publicAppUrl has been set yet
+        if (!merged.publicAppUrl) {
+            if (publicTunnel.status !== 'starting' && !(publicTunnel.status === 'running' && publicTunnel.url)) {
+                startPublicTunnel().catch(() => {});
+            }
+            const ready = await waitForTunnel(22000);
+            if (ready && publicTunnel.url) {
+                merged.publicAppUrl = sanitizeUrl(publicTunnel.url);
+                await storage.saveIntegrationsConfig(merged);
+                console.log('[Integrations] Auto-assigned tunnel URL on save:', merged.publicAppUrl);
+            }
+        }
+
+        if (merged.publicAppUrl) {
+            try {
+                await syncShopifyWebhooks(merged, merged.publicAppUrl);
+                webhookSynced = true;
+                console.log('[Integrations] Shopify webhooks auto-synced after config save');
+            } catch (err) {
+                webhookError = err.message;
+                console.warn('[Integrations] Shopify webhook auto-sync after config save failed:', err.message);
+            }
         }
     }
 
-    res.json(merged);
+    res.json({ ...merged, _webhookSynced: webhookSynced, _webhookError: webhookError || undefined });
 });
 
 router.post('/shopify/webhooks/sync', async (_req, res) => {
@@ -687,10 +786,14 @@ router.post('/shopify/webhook', async (req, res) => {
             pushShopifyWebhookLog({ ok: true, topic, externalId, warning: signature.warning });
         }
 
-        // Extract full name: first_name + last_name from customer or billing_address
-        const customerFirstName = payload.customer?.first_name || payload.billing_address?.first_name || '';
-        const customerLastName = payload.customer?.last_name || payload.billing_address?.last_name || '';
-        const name = [customerFirstName, customerLastName].filter(Boolean).join(' ') || payload.billing_address?.name || '';
+        // Extract full name: try every field Shopify may use
+        const customerFirstName = payload.customer?.first_name || payload.billing_address?.first_name || payload.shipping_address?.first_name || '';
+        const customerLastName  = payload.customer?.last_name  || payload.billing_address?.last_name  || payload.shipping_address?.last_name  || '';
+        const name = [customerFirstName, customerLastName].filter(Boolean).join(' ')
+            || payload.billing_address?.name
+            || payload.shipping_address?.name
+            || payload.customer?.name
+            || '';
         const checkoutLink = payload.abandoned_checkout_url || payload.web_url || payload.checkout_url || '';
         const cartItems = payload.line_items || [];
 
@@ -700,9 +803,53 @@ router.post('/shopify/webhook', async (req, res) => {
         }
 
         if ((topic === 'checkout/update' || topic === 'checkouts/update') && payload.completed_at) {
-            await markRecoveredByExternalId('shopify', externalId, topic);
+            const recovered = await markRecoveredByExternalId('shopify', externalId, topic);
+            if (recovered && !recovered.customerName && name) recovered.customerName = name;
             pushShopifyWebhookLog({ ok: true, topic, externalId, action: 'marked_recovered' });
             return res.json({ ok: true, action: 'marked_recovered' });
+        }
+
+        // orders/create fires when a Shopify order is placed — immediately mark the matching checkout as recovered
+        if (topic === 'orders/create' || topic === 'orders/paid') {
+            const orderCheckoutToken = String(payload.checkout_token || '').trim();
+            const orderCheckoutId = String(payload.checkout_id || '').trim();
+            let matched = false;
+            if (orderCheckoutToken || orderCheckoutId) {
+                const allEntries = await storage.getCartRecoveryEntries();
+                const match = allEntries.find((e) =>
+                    e.source === 'shopify' && e.status !== 'recovered' &&
+                    ((orderCheckoutToken && e.checkoutToken === orderCheckoutToken) ||
+                     (orderCheckoutId && e.externalId === orderCheckoutId))
+                );
+                if (match) {
+                    match.funnelStage = 'abandoned';
+                    match.status = 'recovered';
+                    match.recoveredAt = new Date().toISOString();
+                    match.lastWebhookTopic = topic;
+                    match.nextSendAt = null;
+                    match.lastError = null;
+                    // Capture customer name from order billing_address / customer object
+                    if (!match.customerName) {
+                        const ob = payload.billing_address || payload.shipping_address || {};
+                        const oc = payload.customer || {};
+                        const ofn = ob.first_name || oc.first_name || '';
+                        const oln = ob.last_name  || oc.last_name  || '';
+                        const orderName = [ofn, oln].filter(Boolean).join(' ') || ob.name || oc.name || '';
+                        if (orderName) match.customerName = orderName;
+                    }
+                    // Capture phone if still missing
+                    if (!match.phone) {
+                        const opRaw = payload.phone || payload.customer?.phone || payload.billing_address?.phone || payload.shipping_address?.phone;
+                        const opNorm = normalizePhone(opRaw);
+                        if (opNorm || opRaw) match.phone = opNorm || opRaw;
+                    }
+                    await storage.saveCartRecoveryEntries(allEntries);
+                    matched = true;
+                    console.log(`[Integrations] Shopify order ${externalId} created — checkout ${orderCheckoutToken || orderCheckoutId} marked recovered`);
+                }
+            }
+            pushShopifyWebhookLog({ ok: true, topic, externalId, action: matched ? 'marked_recovered_on_order' : 'no_matching_checkout' });
+            return res.json({ ok: true, action: matched ? 'marked_recovered' : 'no_match' });
         }
 
         const phoneRaw = payload.phone || payload.customer?.phone || payload.billing_address?.phone;
@@ -719,6 +866,11 @@ router.post('/shopify/webhook', async (req, res) => {
             topic,
             eventAt: payload.updated_at || payload.created_at || Date.now(),
         });
+
+        // If name not in webhook payload, trigger async enrichment (token+phone matching)
+        if (!name && entry) {
+            enrichCheckoutName(entry.id, checkoutToken);
+        }
 
         pushShopifyWebhookLog({ ok: true, topic, externalId, action: 'upserted', id: entry.id });
         res.json({ ok: true, action: 'upserted', id: entry.id });
@@ -760,6 +912,26 @@ router.post('/woocommerce/webhook', async (req, res) => {
     }
 });
 
+router.post('/shopify/inject-test-event', async (_req, res) => {
+    try {
+        const testId = `test-${Date.now()}`;
+        const entry = await upsertAbandonedCart({
+            source: 'shopify',
+            externalId: testId,
+            checkoutToken: testId,
+            customerName: 'Test Customer',
+            phone: '1234567890',
+            checkoutLink: 'https://your-test-store.myshopify.com/checkouts/test',
+            cartItems: [{ title: 'Test Product', quantity: 1, price: 29.99 }],
+            topic: 'checkouts/test',
+            eventAt: new Date().toISOString(),
+        });
+        res.json({ ok: true, id: entry.id });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 router.bootstrapAutoIntegrations = async function bootstrapAutoIntegrations() {
     try {
         const cfg = await storage.getIntegrationsConfig();
@@ -787,4 +959,19 @@ router.bootstrapAutoIntegrations = async function bootstrapAutoIntegrations() {
     }
 };
 
+// Called externally (e.g. on WhatsApp reconnect) to force a webhook re-sync
+async function triggerWebhookSync() {
+    try {
+        const cfg = await storage.getIntegrationsConfig();
+        if (!cfg.shopify?.storeUrl || !cfg.shopify?.accessToken) return;
+        const publicAppUrl = await resolveEffectivePublicAppUrl(cfg);
+        if (!publicAppUrl) return;
+        await syncShopifyWebhooks({ ...cfg, publicAppUrl }, publicAppUrl);
+        console.log('[Integrations] Shopify webhooks re-synced after WhatsApp reconnect');
+    } catch (err) {
+        console.warn('[Integrations] Webhook re-sync on reconnect failed:', err.message);
+    }
+}
+
 module.exports = router;
+module.exports.triggerWebhookSync = triggerWebhookSync;

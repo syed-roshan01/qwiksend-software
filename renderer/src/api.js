@@ -85,11 +85,21 @@ export const api = {
     markCartRecovered:       (id)    => req('POST', '/api/cart-recovery/' + id + '/mark-recovered'),
     moveCartToAbandoned:     (id)    => req('POST', '/api/cart-recovery/' + id + '/move-to-abandoned'),
 
+    // ── Auto Run ──────────────────────────────────────────────────────────────
+    getAutoRunConfig:  ()    => req('GET',  '/api/auto-run/config'),
+    saveAutoRunConfig: (cfg) => req('PUT',  '/api/auto-run/config', cfg),
+    getAutoRunStatus:  ()    => req('GET',  '/api/auto-run/status'),
+
+    syncShopifyWebhooks:     ()      => req('POST', '/api/integrations/shopify/webhooks/sync'),
+    getShopifyWebhookLogs:   ()      => req('GET',  '/api/integrations/shopify/webhook/logs'),
+    injectShopifyTestEvent:  ()      => req('POST', '/api/integrations/shopify/inject-test-event'),
+
     // ── Support Fix ───────────────────────────────────────────────────────────
     openAppData:              () => req('POST', '/api/open-app-data'),
     deleteWhatsAppSessions:   () => req('POST', '/api/data-management/delete/whatsapp-sessions'),
     deleteSupportTemplates:   () => req('POST', '/api/data-management/delete/templates'),
     deleteSupportCampaigns:   () => req('POST', '/api/data-management/delete/campaigns'),
     deleteSupportLiveChat:    () => req('POST', '/api/data-management/delete/live-chat'),
+    deleteSupportCartEvents:  () => req('POST', '/api/data-management/delete/cart-events'),
     deleteLicense:            () => req('POST', '/api/data-management/delete/license'),
 };

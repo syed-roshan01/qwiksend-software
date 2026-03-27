@@ -17,7 +17,7 @@ export default function AbandonedCartsList({ entries, onMarkRecovered }) {
     }
 
     function messageSent(entry) {
-        return entry.status === 'sent' || !!entry.sentAt;
+        return entry.status === 'sent' || !!entry.sentAt || !!entry.autoRunSentAt;
     }
 
     return (
@@ -44,7 +44,12 @@ export default function AbandonedCartsList({ entries, onMarkRecovered }) {
                         ) : entries.map((entry) => (
                             <tr key={entry.id}>
                                 <td>{entry.customerName || '-'}</td>
-                                <td>{entry.phone || '-'}</td>
+                                <td>
+                                    {entry.phone || '-'}
+                                    {entry.notOnWhatsApp && (
+                                        <div style={{ fontSize: 11, color: 'var(--red)', marginTop: 2, fontWeight: 500 }}>not registered on WhatsApp</div>
+                                    )}
+                                </td>
                                 <td>
                                     {entry.checkoutLink ? (
                                         <a href={entry.checkoutLink} target="_blank" rel="noreferrer">Open</a>

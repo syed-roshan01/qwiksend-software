@@ -152,6 +152,11 @@ router.post('/data-management/delete/live-chat',     async (_req, res) => {
     catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+router.post('/data-management/delete/cart-events',   async (_req, res) => {
+    try { await storage.saveCartRecoveryEntries([]); res.json({ ok: true }); }
+    catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.post('/data-management/delete/trust-builder', async (_req, res) => {
     try { await storage.saveTrustBuilderSessions([]); res.json({ ok: true }); }
     catch (err) { res.status(500).json({ error: err.message }); }

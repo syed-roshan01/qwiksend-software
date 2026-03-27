@@ -47,14 +47,14 @@ export default function LicenseGate() {
             <div className="lic-card">
                 {/* Logo */}
                 <div className="lic-logo">
-                    <img src="/zyqora-logo.png" alt="Zyqora" style={{ height: 36, width: 'auto', maxWidth: 160, display: 'block' }}
+                    <img src="/qwiksend-logo.png" alt="QwikSend" style={{ height: 36, width: 'auto', maxWidth: 160, display: 'block' }}
                         onError={e => { e.target.style.display='none'; e.target.nextSibling.style.display='flex'; }}
                     />
-                    <span style={{ display: 'none', fontWeight: 800, fontSize: 18, color: 'var(--purple)', alignItems: 'center' }}>Zyqora</span>
+                    <span style={{ display: 'none', fontWeight: 800, fontSize: 18, color: 'var(--purple)', alignItems: 'center' }}>QwikSend</span>
                 </div>
 
                 <h1 className="lic-title">License Required</h1>
-                <p className="lic-sub">Activate Zyqora to continue</p>
+                <p className="lic-sub">Activate QwikSend to continue</p>
 
                 {/* Machine ID box */}
                 <div className="lic-mid-box">

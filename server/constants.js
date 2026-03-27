@@ -2,7 +2,7 @@
 const path = require('path');
 const fs   = require('fs');
 
-const DATA_ROOT  = process.env.ZYQORA_DATA || path.join(__dirname, '..', 'data');
+const DATA_ROOT  = process.env.QWIKSEND_DATA || path.join(__dirname, '..', 'data');
 const IMAGES_DIR = path.join(DATA_ROOT, 'images');
 const MEDIA_DIR  = path.join(DATA_ROOT, 'media');
 const LICENSE_FILE = path.join(DATA_ROOT, 'license.json');

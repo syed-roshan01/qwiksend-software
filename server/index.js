@@ -5,6 +5,9 @@ const { Server } = require('socket.io');
 const path     = require('path');
 const QRCode   = require('qrcode');
 
+const isDev = !process.versions.electron;
+const VITE_PORT = 5173;
+
 const storage       = require('../src/storage');
 const deviceManager = require('../src/deviceManager');
 const socketSingleton = require('./socket');
@@ -23,7 +26,10 @@ function captureRawBody(req, _res, buf) {
 
 app.use(express.json({ limit: '50mb', verify: captureRawBody }));
 app.use(express.urlencoded({ extended: true, limit: '50mb', verify: captureRawBody }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+// In dev mode Vite serves everything; only mount static in production
+if (!isDev) {
+    app.use(express.static(path.join(__dirname, '..', 'public')));
+}
 
 // ── Unprotected routes ────────────────────────────────────────────────────────
 app.use('/api/license', require('./routes/license'));
@@ -41,12 +47,37 @@ app.use('/api/backup',       require('./routes/backup'));
 app.use('/api/live-chat',     require('./routes/liveChat'));
 app.use('/api/integrations',  integrationsRoutes);
 app.use('/api/cart-recovery', require('./routes/cartRecovery'));
+app.use('/api/auto-run',      require('./routes/autoRun'));
 app.use('/api/mobile',        require('./routes/mobile'));
 
-// ── SPA fallback ──────────────────────────────────────────────────────────────
-app.get('/{*path}', (_req, res) => {
-    res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
-});
+// ── SPA fallback / dev proxy ─────────────────────────────────────────────────
+if (isDev) {
+    // Transparent proxy to Vite dev server — makes tunnel + local URL work
+    // on mobile without needing a production build.
+    app.use((req, res) => {
+        const proxyReq = http.request(
+            {
+                hostname: '127.0.0.1',
+                port: VITE_PORT,
+                path: req.url,
+                method: req.method,
+                headers: { ...req.headers, host: `localhost:${VITE_PORT}` },
+            },
+            (proxyRes) => {
+                res.writeHead(proxyRes.statusCode, proxyRes.headers);
+                proxyRes.pipe(res, { end: true });
+            }
+        );
+        proxyReq.on('error', () =>
+            res.status(502).send('Vite dev server unreachable — run: npm run dev:react')
+        );
+        req.pipe(proxyReq, { end: true });
+    });
+} else {
+    app.get('/{*path}', (_req, res) => {
+        res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+    });
+}
 
 // ── Device socket events ──────────────────────────────────────────────────────
 deviceManager.on('device_qr', async (deviceId) => {
@@ -63,9 +94,15 @@ deviceManager.on('device_ready', async (deviceId) => {
     try {
         const devices = await storage.getDevices();
         const device  = devices.find(d => d.id === deviceId);
+        const label   = device?.name || deviceId;
         if (device) { device.status = 'connected'; await storage.saveDevices(devices); }
+        console.log(`[DeviceManager] WhatsApp reconnected: ${label}`);
         io.emit('device_connected', { deviceId });
         io.emit('devices_updated');
+        // Force Shopify webhook re-sync on every WhatsApp reconnect
+        require('./routes/integrations').triggerWebhookSync()
+            .then(() => console.log(`[Integrations] Shopify webhooks re-synced after ${label} reconnected`))
+            .catch((e) => console.warn('[Integrations] Webhook re-sync failed:', e.message));
     } catch (_) {}
 });
 
@@ -84,11 +121,12 @@ deviceManager.on('device_disconnected', async (deviceId) => {
 // ── Register incoming-message engines (order matters — breaks are internal) ───
 require('./services/liveChatEngine');
 require('./services/cartRecoveryEngine');
+require('./services/autoRunEngine');
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-    console.log(`\n  Zyqora WhatsApp Sender`);
+    console.log(`\n  QwikSend WhatsApp Sender`);
     console.log(`  Open: http://localhost:${PORT}\n`);
     deviceManager.initSavedDevices().catch(err => console.error('[DeviceManager] Init error:', err));
 
@@ -100,7 +138,7 @@ server.listen(PORT, () => {
 });
 server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-        console.warn(`[Zyqora] Port ${PORT} already in use — another instance may be running.`);
+        console.warn(`[QwikSend] Port ${PORT} already in use — another instance may be running.`);
         // App window will connect to the already-running server on the same port
     } else {
         throw err;

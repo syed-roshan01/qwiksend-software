@@ -1,8 +1,9 @@
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 
-const DATA_DIR = process.env.ZYQORA_DATA || path.join(__dirname, '..', 'data');
+const DATA_DIR = process.env.QWIKSEND_DATA || path.join(__dirname, '..', 'data');
 
 const FILES = {
     contacts: path.join(DATA_DIR, 'contacts.json'),
@@ -52,7 +53,7 @@ const INTEGRATIONS_DEFAULT = {
     },
     cartRecovery: {
         enabled: true,
-        delayMinutes: 30,
+        delayMinutes: 1,
         retryDelayMinutes: 15,
         maxRetries: 3,
         messageMode: 'text',
@@ -73,13 +74,18 @@ async function readJSON(filePath, defaultValue = []) {
         return JSON.parse(data);
     } catch (err) {
         if (err.code === 'ENOENT') return defaultValue;
-        throw err;
+        // Partial/corrupt file (e.g. mid-write read) — return default rather than crashing
+        console.warn(`[Storage] readJSON failed for ${path.basename(filePath)}: ${err.message} — using default`);
+        return defaultValue;
     }
 }
 
 async function writeJSON(filePath, data) {
     await ensureDataDir();
-    await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf8');
+    // Atomic write: write to a temp file then rename so reads never see a partial file
+    const tmp = filePath + '.tmp';
+    await fs.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8');
+    await fs.rename(tmp, filePath);
 }
 
 // ─── Contacts ─────────────────────────────────────────────────────────────────
@@ -274,4 +280,30 @@ async function saveCartRecoveryEntries(entries) {
     await writeJSON(FILES.cartRecovery, entries);
 }
 
-module.exports = { getContacts, saveContacts, getTemplates, saveTemplates, getCampaigns, saveCampaigns, getSettings, saveSettings, getGroups, saveGroups, getDevices, saveDevices, getTrustBuilderSessions, saveTrustBuilderSessions, getOptoutRecords, saveOptoutRecords, getOptoutSettings, saveOptoutSettings, getAutoReplyRules, saveAutoReplyRules, getAutoReplyLog, saveAutoReplyLog, getChatbotFlows, saveChatbotFlows, getChatbotLog, saveChatbotLog, getLiveChats, saveLiveChats, getHookNumbers, saveHookNumbers, getAIAssistants, saveAIAssistants, getAIConversations, saveAIConversations, getAIRecords, saveAIRecords, getIntegrationsConfig, saveIntegrationsConfig, getCartRecoveryEntries, saveCartRecoveryEntries, DATA_DIR, FILES };
+// ─── Auto Run ─────────────────────────────────────────────────────────────────
+FILES.autoRun = path.join(DATA_DIR, 'auto_run.json');
+
+const AUTO_RUN_DEFAULT = {
+    enabled: false,
+    deviceMode: 'rotational',   // 'rotational' | 'selected'
+    selectedDeviceId: '',
+    templates: [],              // [{ templateId, enabled }]
+    abandonedDelayMinutes: 10,
+    typingEnabled: true,
+    typingMin: 3,
+    typingMax: 8,
+    messageIntervalSeconds: 30,
+    batchSize: 10,
+    batchRestSeconds: 120,
+};
+
+async function getAutoRunConfig() {
+    const saved = await readJSON(FILES.autoRun, {});
+    return { ...AUTO_RUN_DEFAULT, ...saved };
+}
+
+async function saveAutoRunConfig(cfg) {
+    await writeJSON(FILES.autoRun, { ...AUTO_RUN_DEFAULT, ...cfg });
+}
+
+module.exports = { getContacts, saveContacts, getTemplates, saveTemplates, getCampaigns, saveCampaigns, getSettings, saveSettings, getGroups, saveGroups, getDevices, saveDevices, getTrustBuilderSessions, saveTrustBuilderSessions, getOptoutRecords, saveOptoutRecords, getOptoutSettings, saveOptoutSettings, getAutoReplyRules, saveAutoReplyRules, getAutoReplyLog, saveAutoReplyLog, getChatbotFlows, saveChatbotFlows, getChatbotLog, saveChatbotLog, getLiveChats, saveLiveChats, getHookNumbers, saveHookNumbers, getAIAssistants, saveAIAssistants, getAIConversations, saveAIConversations, getAIRecords, saveAIRecords, getIntegrationsConfig, saveIntegrationsConfig, getCartRecoveryEntries, saveCartRecoveryEntries, getAutoRunConfig, saveAutoRunConfig, DATA_DIR, FILES };

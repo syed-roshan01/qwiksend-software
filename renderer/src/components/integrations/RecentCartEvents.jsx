@@ -5,13 +5,13 @@ function CountdownTimer({ entry }) {
 
     useEffect(() => {
         const updateTimer = () => {
-            const lastEventTime = new Date(entry.lastEventAt || entry.createdAt).getTime();
-            const tenMinutesMs = 10 * 60 * 1000;
-            const elapsedMs = Date.now() - lastEventTime;
-            const remainingMs = Math.max(0, tenMinutesMs - elapsedMs);
+            const targetMs = entry.nextSendAt
+                ? new Date(entry.nextSendAt).getTime()
+                : new Date(entry.lastEventAt || entry.createdAt).getTime() + 2 * 60 * 1000;
+            const remainingMs = Math.max(0, targetMs - Date.now());
 
             if (remainingMs === 0) {
-                setRemaining('Ready');
+                setRemaining('Moving...');
             } else {
                 const secs = Math.ceil(remainingMs / 1000);
                 const mins = Math.floor(secs / 60);
@@ -25,7 +25,7 @@ function CountdownTimer({ entry }) {
         return () => clearInterval(interval);
     }, [entry]);
 
-    return <span style={{ fontWeight: 500, color: remaining === 'Ready' ? 'var(--green)' : 'var(--txt1)' }}>{remaining}</span>;
+    return <span style={{ fontWeight: 500, color: remaining === 'Moving...' ? 'var(--orange)' : 'var(--txt1)' }}>{remaining}</span>;
 }
 
 export default function RecentCartEvents({ entries, onMarkRecovered, onMoveToAbandoned }) {
@@ -41,7 +41,7 @@ export default function RecentCartEvents({ entries, onMarkRecovered, onMoveToAba
         <div style={panelStyle}>
             <h2 style={{ marginBottom: 10 }}>Checkout Events</h2>
             <p style={{ marginBottom: 16, fontSize: 12, color: 'var(--txt3)' }}>
-                Entries automatically move to Abandoned Checkouts after 10 minutes with no new webhook updates.
+                Entries automatically move to Abandoned Checkouts after the configured delay with no new webhook updates.
             </p>
             <div style={{ overflowX: 'auto' }}>
                 <table className="data-table">
@@ -71,13 +71,15 @@ export default function RecentCartEvents({ entries, onMarkRecovered, onMoveToAba
                                 <td>
                                     <CountdownTimer entry={entry} />
                                 </td>
-                                <td style={{ whiteSpace: 'nowrap' }}>
-                                    <button className="btn btn-ghost btn-xs" onClick={() => onMoveToAbandoned(entry.id)}>
-                                        Abandoned
-                                    </button>
-                                    <button className="btn btn-ghost btn-xs" onClick={() => onMarkRecovered(entry.id)} style={{ marginLeft: 4 }}>
-                                        Recovered
-                                    </button>
+                                <td>
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                        <button className="btn btn-ghost btn-xs" onClick={() => onMoveToAbandoned(entry.id)}>
+                                            Abandoned
+                                        </button>
+                                        <button className="btn btn-ghost btn-xs" onClick={() => onMarkRecovered(entry.id)}>
+                                            Recovered
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         ))}

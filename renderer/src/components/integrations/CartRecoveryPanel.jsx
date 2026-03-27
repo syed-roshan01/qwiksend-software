@@ -25,7 +25,7 @@ export default function CartRecoveryPanel({ cartRecovery, onChange }) {
                     <label>Move To Abandoned After (minutes)</label>
                     <input
                         type="number"
-                        min="10"
+                        min="1"
                         value={cartRecovery.delayMinutes}
                         onChange={(e) => onChange({ delayMinutes: e.target.value })}
                         style={fieldStyle}
@@ -35,7 +35,7 @@ export default function CartRecoveryPanel({ cartRecovery, onChange }) {
                     <label>Retry Delay (minutes)</label>
                     <input
                         type="number"
-                        min="10"
+                        min="1"
                         value={cartRecovery.retryDelayMinutes}
                         onChange={(e) => onChange({ retryDelayMinutes: e.target.value })}
                         style={fieldStyle}
