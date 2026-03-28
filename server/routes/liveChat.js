@@ -10,7 +10,7 @@ const normPhone = (p) => (p || '').replace(/[+\s\-()]/g, '');
 router.get('/', async (req, res) => {
     const { deviceId, status } = req.query;
     let chats = await storage.getLiveChats();
-    if (deviceId) chats = chats.filter(c => c.deviceId === deviceId);
+    if (deviceId) chats = chats.filter(c => c.deviceId === deviceId || c.sessionId === deviceId);
     if (status && status !== 'all') chats = chats.filter(c => c.status === status);
     chats.sort((a, b) => new Date(b.lastMessageTime || 0) - new Date(a.lastMessageTime || 0));
     const contacts = await storage.getContacts();
@@ -67,9 +67,35 @@ router.post('/:id/send', async (req, res) => {
     const { message } = req.body;
     if (!message || !message.trim()) return res.status(400).json({ error: 'Message required' });
     const chats  = await storage.getLiveChats();
-    const chat   = chats.find(c => c.id === req.params.id);
-    if (!chat) return res.status(404).json({ error: 'Not found' });
-    const waInst = deviceManager.get(chat.deviceId);
+    let chat   = chats.find(c => c.id === req.params.id);
+    
+    // If chat doesn't exist, create it
+    if (!chat) {
+        // Get contact info from request or use defaults
+        const contacts = await storage.getContacts();
+        const phone = req.body.phone || req.params.id;
+        const contact = contacts.find(c => normPhone(c.phone) === normPhone(phone));
+        const deviceId = req.body.deviceId || 'default';
+        
+        chat = {
+            id: req.params.id,
+            jid: req.body.jid || `${phone}@s.whatsapp.net`,
+            phone: phone,
+            deviceId: deviceId,
+            sessionId: deviceId,
+            name: contact?.name || phone,
+            status: 'active',
+            unreadCount: 0,
+            messages: [],
+            notes: [],
+            tags: [],
+            createdAt: new Date().toISOString(),
+        };
+        chats.push(chat);
+    }
+    
+    const resolvedDeviceId = chat.deviceId || chat.sessionId;
+    const waInst = deviceManager.get(resolvedDeviceId);
     if (!waInst || !waInst.isReady()) return res.status(400).json({ error: 'Device not connected' });
     await waInst.sendMessage(chat.jid, message.trim(), null, 'none', [], 'View Options', [], null);
     const msgObj = { id: crypto.randomUUID(), body: message.trim(), fromMe: true, timestamp: new Date().toISOString(), type: 'text' };

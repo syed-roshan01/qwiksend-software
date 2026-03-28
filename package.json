@@ -12,7 +12,9 @@
     "build:react": "vite build",
     "electron": "electron .",
     "build:exe": "npm run build:react && electron-builder --win",
-    "build:exe:dir": "npm run build:react && electron-builder --win --dir"
+    "build:exe:dir": "npm run build:react && electron-builder --win --dir",
+    "build:mac": "npm run build:react && electron-builder --mac",
+    "build:mac:dir": "npm run build:react && electron-builder --mac --dir"
   },
   "build": {
     "appId": "com.qwiksend.app",
@@ -21,14 +23,7 @@
     "icon": "renderer/public/qwiksend-icon-256.png",
     "compression": "normal",
     "afterSign": "scripts/pack-asar.js",
-    "asar": true,
-    "asarUnpack": [
-      "node_modules/sharp/**",
-      "node_modules/@img/**",
-      "node_modules/@fadzzzslebew/baileys/**",
-      "node_modules/@ngrok/**",
-      "node_modules/cloudflared/**"
-    ],
+    "asar": false,
     "directories": {
       "output": "dist/electron"
     },
@@ -47,9 +42,35 @@
       "!server/routes/_license.js",
       "!src/licenseEngine.js"
     ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        }
+      ],
+      "icon": "renderer/public/icon-512.png",
+      "category": "public.app-category.business",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
     "win": {
       "target": "nsis",
-      "icon": "renderer/public/qwiksend-icon-256.png",
+      "icon": "renderer/public/icon-512.png",
       "legalTrademarks": "QwikSend Technologies",
       "signtoolOptions": {
         "publisherName": "QwikSend Technologies"

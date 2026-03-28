@@ -167,12 +167,22 @@ async function sendAutoRunMessage(device, entry, template) {
         ? template.mediaType || template.templateType || 'document'
         : null;
 
+    // Process button URLs to replace variables like {{checkout_link}}
+    const processedButtons = Array.isArray(template.buttons) 
+        ? template.buttons.filter(Boolean).map(btn => {
+            if (typeof btn === 'object' && btn.url) {
+                return { ...btn, url: withCartVariables(btn.url, entry) };
+            }
+            return btn;
+        })
+        : [];
+
     await device.sendMessage(
         jid,
         caption,
         mediaPath,
         template.buttonType || 'none',
-        Array.isArray(template.buttons) ? template.buttons.filter(Boolean) : [],
+        processedButtons,
         template.listButtonText || 'View Options',
         Array.isArray(template.listSections) ? template.listSections : [],
         mediaType

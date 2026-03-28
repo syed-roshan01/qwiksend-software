@@ -5,6 +5,9 @@ const { v4: uuidv4 } = require('uuid');
 const storage = require('../../src/storage');
 const { normalizePhone } = require('../utils/phone');
 
+// Fetch is available in Node.js 18+, fall back to node-fetch for older versions
+const fetch = global.fetch || require('node-fetch');
+
 const PORT = process.env.PORT || 3000;
 const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION || '2026-01';
 
@@ -25,6 +28,68 @@ function pushShopifyWebhookLog(item) {
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Validate checkout URL by making a HEAD request
+async function validateCheckoutUrl(url) {
+    if (!url || typeof url !== 'string') return { valid: false, reason: 'Invalid URL' };
+    
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+        
+        const response = await fetch(url, {
+            method: 'HEAD',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (compatible; QwikSend/1.0)'
+            }
+        });
+        
+        clearTimeout(timeoutId);
+        
+        // Check if response is successful (2xx) or redirect (3xx)
+        if (response.ok || (response.status >= 300 && response.status < 400)) {
+            return { valid: true, status: response.status };
+        }
+        
+        // If we get a redirect to homepage (common pattern for invalid checkouts)
+        const location = response.headers.get('location') || '';
+        if (location.includes('/') && !location.includes('/checkouts/')) {
+            return { valid: false, reason: 'Redirects to homepage', status: response.status };
+        }
+        
+        return { valid: true, status: response.status };
+    } catch (error) {
+        return { valid: false, reason: error.message || 'Request failed' };
+    }
+}
+
+// Validate checkout URL with retries and delay
+async function validateCheckoutUrlWithRetry(url, maxRetries = 3, initialDelay = 30000) {
+    // Wait initial delay (30 seconds) for checkout to be ready
+    await sleep(initialDelay);
+    
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        const result = await validateCheckoutUrl(url);
+        
+        if (result.valid) {
+            console.log(`[Integrations] Checkout URL validated successfully on attempt ${attempt}`);
+            return { valid: true, attempts: attempt };
+        }
+        
+        console.log(`[Integrations] Checkout URL validation failed (attempt ${attempt}/${maxRetries}): ${result.reason}`);
+        
+        if (attempt < maxRetries) {
+            // Exponential backoff: 30s, 60s, 120s
+            const waitTime = initialDelay * Math.pow(2, attempt - 1);
+            console.log(`[Integrations] Retrying in ${waitTime/1000}s...`);
+            await sleep(waitTime);
+        }
+    }
+    
+    return { valid: false, attempts: maxRetries, reason: 'Max retries exceeded' };
 }
 
 async function startCloudflareTunnel() {
@@ -417,6 +482,8 @@ function toCartEntry({ source, externalId, checkoutToken, customerName, phone, c
         customerName: String(customerName || '').trim(),
         phone: sanitizePhone(phone),
         checkoutLink: String(checkoutLink || '').trim(),
+        checkoutLinkValidated: false,
+        checkoutLinkValidationAttempts: 0,
         cartItems: normalizeCartItems(cartItems),
         status: 'event',
         retries: 0,
@@ -431,15 +498,43 @@ function toCartEntry({ source, externalId, checkoutToken, customerName, phone, c
     };
 }
 
+// Async function to validate checkout URL and update entry
+async function validateAndUpdateCheckoutLink(entryId) {
+    try {
+        const entries = await storage.getCartRecoveryEntries();
+        const entry = entries.find(e => e.id === entryId);
+        if (!entry || !entry.checkoutLink || entry.checkoutLinkValidated) return;
+        
+        console.log(`[Integrations] Starting checkout URL validation for entry ${entryId}`);
+        const result = await validateCheckoutUrlWithRetry(entry.checkoutLink, 3, 30000);
+        
+        entry.checkoutLinkValidationAttempts = result.attempts || 1;
+        
+        if (result.valid) {
+            entry.checkoutLinkValidated = true;
+            console.log(`[Integrations] Checkout URL validated for entry ${entryId}`);
+        } else {
+            entry.lastError = `Checkout URL validation failed: ${result.reason}`;
+            console.log(`[Integrations] Checkout URL validation failed for entry ${entryId}: ${result.reason}`);
+        }
+        
+        await storage.saveCartRecoveryEntries(entries);
+    } catch (err) {
+        console.error(`[Integrations] Error validating checkout URL for entry ${entryId}:`, err.message);
+    }
+}
+
 async function upsertAbandonedCart(entryInput) {
     const [entries, cfg] = await Promise.all([
         storage.getCartRecoveryEntries(),
         storage.getIntegrationsConfig(),
     ]);
 
-    // 2-minute window: on every webhook update the countdown restarts from now+2min.
-    // The countdown only starts when we have a name or phone — meaningful data.
-    const EVENT_DELAY_MS = 2 * 60 * 1000;
+    // Use the configured "Move To Abandoned After" delay (from the connect page).
+    // Falls back to 10 minutes if not set. The countdown only starts when we have
+    // a name or phone — meaningful data.
+    const configuredDelayMinutes = Math.max(1, Number(cfg?.cartRecovery?.delayMinutes ?? 10));
+    const EVENT_DELAY_MS = configuredDelayMinutes * 60 * 1000;
     const hasContact = !!(entryInput.customerName || entryInput.phone);
     const eventNextSendAt = hasContact ? new Date(Date.now() + EVENT_DELAY_MS).toISOString() : null;
 
@@ -472,6 +567,8 @@ async function upsertAbandonedCart(entryInput) {
             existing.lastError = null;
         }
         await storage.saveCartRecoveryEntries(entries);
+        // Trigger async checkout URL validation
+        validateAndUpdateCheckoutLink(existing.id);
         return existing;
     }
 
@@ -480,6 +577,8 @@ async function upsertAbandonedCart(entryInput) {
     if (!entry.customerName && entry.phone) entry.enrichPending = true;
     entries.push(entry);
     await storage.saveCartRecoveryEntries(entries);
+    // Trigger async checkout URL validation
+    validateAndUpdateCheckoutLink(entry.id);
     return entry;
 }
 

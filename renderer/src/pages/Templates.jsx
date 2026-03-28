@@ -2,6 +2,90 @@
 import { useApp } from '../contexts/AppContext.jsx';
 import { api } from '../api.js';
 import Modal from '../components/Modal.jsx';
+import { Skeleton, SkeletonCard } from '../components/Skeleton.jsx';
+
+const UI_TEXT = {
+    pageTitle: 'Message Templates',
+    pageSubtitle: 'Create and manage reusable message templates',
+    import: 'Import',
+    export: 'Export',
+    createTemplate: '+ Create Template',
+    searchPlaceholder: 'Search templates…',
+    allTypes: 'All Types',
+    noTemplatesTitle: 'No templates yet',
+    noTemplatesSubtitle: 'Create your first message template to get started',
+    preview: 'Preview',
+    edit: 'Edit',
+    delete: 'Delete',
+    loading: 'Loading templates…',
+    createModal: 'Create Template',
+    editModal: 'Edit Template',
+    templateType: 'Template Type',
+    templateName: 'Template Name',
+    templateNamePlaceholder: 'e.g. Welcome Message',
+    messageContent: 'Message Content',
+    introMessage: 'Intro Message',
+    introCarousel: '— shown above the carousel',
+    introPoll: '— optional text shown before the poll',
+    introCard: '— optional text shown above the card',
+    personalization: '— use {{name}} for personalization',
+    shopifyVariables: 'Shopify Variables',
+    clickToInsert: 'Click to insert into message',
+    sequentialVariables: '🔄 Sequential Variables',
+    addVariable: '+ Add Variable',
+    insert: 'Insert',
+    cancel: 'Cancel',
+    save: 'Save Template',
+    saving: 'Saving…',
+    carouselSettings: 'Carousel Settings',
+    title: 'Title',
+    subtitle: 'Subtitle',
+    footer: 'Footer',
+    optional: 'Optional',
+    contactDetails: '👤 Contact Details',
+    contactName: 'Contact Name',
+    phoneNumber: 'Phone Number',
+    locationDetails: '📍 Location Details',
+    locationName: 'Location Name',
+    address: 'Address',
+    latitude: 'Latitude',
+    longitude: 'Longitude',
+    pollQuestion: 'Poll Question',
+    pollOptions: 'Poll Options',
+    addOption: 'Add Option',
+    mediaAttachment: '📎 Media Attachment',
+    clickToUpload: 'Click to upload media',
+    supportedFormats: 'Images, videos, audio, or documents',
+    image: 'Image',
+    attachImage: '📷 Attach Image',
+    attachFile: '📂 Attach {type} file',
+    buttons: 'Buttons',
+    addButton: '+ Add Button',
+    listButtonLabel: 'List Button Label',
+    carouselCards: 'Carousel Cards',
+    addCard: '+ Add Card',
+    remove: 'Remove',
+    card: 'Card',
+    cardText: 'Card Text',
+    cardImage: 'Image (optional)',
+    cardFooter: 'Footer (optional)',
+    cardButtons: 'Buttons (max 2, optional)',
+    closeModal: 'Close',
+    editTemplate: 'Edit Template',
+    deleteConfirmTitle: 'Delete Template',
+    deleteConfirmMessage: 'Are you sure you want to delete this template?',
+    templateCreated: 'Template created',
+    templateUpdated: 'Template updated',
+    templateDeleted: 'Template deleted',
+    templateNameRequired: 'Template name required',
+    messageContentRequired: 'Message content required',
+    contactNameRequired: 'Contact name is required',
+    locationNameRequired: 'Location name is required',
+    carouselMinCards: 'Carousel needs at least 2 cards',
+    pollQuestionRequired: 'Poll question is required',
+    pollMinOptions: 'Poll needs at least 2 options',
+    listSectionRequired: 'Add at least one list section',
+};
 
 // ── Template type definitions ─────────────────────────────────────────────────
 const TEMPLATE_TYPES = [
@@ -122,6 +206,7 @@ function emptySection() { return { title: 'Section', rows: [{ title: '', descrip
 export default function Templates() {
     const { showToast, showConfirm } = useApp();
     const [templates, setTemplates] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [modal,     setModal]     = useState(null);
     const [form,      setForm]      = useState(EMPTY_FORM);
     const [pendingImg, setPending]  = useState(null);
@@ -170,7 +255,9 @@ export default function Templates() {
     useEffect(() => { load(); }, []);
 
     async function load() {
+        setLoading(true);
         try { setTemplates(await api.getTemplates()); } catch { /* ignore */ }
+        finally { setLoading(false); }
     }
 
     function openAdd() {
@@ -328,22 +415,22 @@ export default function Templates() {
     }
 
     async function save() {
-        if (!form.name.trim()) return showToast('Template name required', 'error');
+        if (!form.name.trim()) return showToast(UI_TEXT.templateNameRequired, 'error');
         const contentOptional = ['carousel', 'poll', 'contact', 'location'].includes(form.templateType);
         if (!contentOptional && !form.content.trim())
-            return showToast('Message content required', 'error');
+            return showToast(UI_TEXT.messageContentRequired, 'error');
         if (form.templateType === 'contact' && !form.contactName.trim())
-            return showToast('Contact name is required', 'error');
+            return showToast(UI_TEXT.contactNameRequired, 'error');
         if (form.templateType === 'location' && !form.locationName.trim())
-            return showToast('Location name is required', 'error');
+            return showToast(UI_TEXT.locationNameRequired, 'error');
         if (form.templateType === 'carousel' && form.cards.length < 2)
-            return showToast('Carousel needs at least 2 cards', 'error');
+            return showToast(UI_TEXT.carouselMinCards, 'error');
         if (form.templateType === 'poll' && !form.pollQuestion.trim())
-            return showToast('Poll question is required', 'error');
+            return showToast(UI_TEXT.pollQuestionRequired, 'error');
         if (form.templateType === 'poll' && form.pollOptions.filter(o => o.trim()).length < 2)
-            return showToast('Poll needs at least 2 options', 'error');
+            return showToast(UI_TEXT.pollMinOptions, 'error');
         if (form.buttonType === 'list' && form.listSections.length === 0)
-            return showToast('Add at least one list section', 'error');
+            return showToast(UI_TEXT.listSectionRequired, 'error');
         setSaving(true);
         try {
             const payload = {
@@ -352,7 +439,21 @@ export default function Templates() {
                 templateType:   form.templateType,
                 mediaType:      form.mediaType || null,
                 buttonType:     form.buttonType,
-                buttons:        form.buttonType === 'quick-reply' ? form.buttons.filter(b => typeof b === 'string' ? b.trim() : (b?.label || '').trim()) : [],
+                buttons:        form.buttonType === 'quick-reply' 
+                    ? form.buttons.filter(b => typeof b === 'string' ? b.trim() : (b?.label || '').trim()).map(b => {
+                        // Preserve full button object with type, url, phone, copyCode for URL buttons
+                        if (typeof b === 'object' && b.type && b.type !== 'quick_reply') {
+                            return {
+                                type: b.type,
+                                label: b.label || '',
+                                url: b.url || '',
+                                phone: b.phone || '',
+                                copyCode: b.copyCode || ''
+                            };
+                        }
+                        return typeof b === 'string' ? b : (b.label || '');
+                    }) 
+                    : [],
                 listButtonText: form.listButtonText,
                 listSections:   form.buttonType === 'list' ? form.listSections : [],
                 cards:          form.templateType === 'carousel'
@@ -397,7 +498,7 @@ export default function Templates() {
                     }
                 }
                 setTemplates(prev => [...prev, t]);
-                showToast('Template created');
+                showToast(UI_TEXT.templateCreated);
             } else {
                 t = await api.updateTemplate(modal.template.id, payload);
                 // Handle single image
@@ -440,15 +541,15 @@ export default function Templates() {
                     }
                 }
                 setTemplates(prev => prev.map(x => x.id === t.id ? t : x));
-                showToast('Template updated');
+                showToast(UI_TEXT.templateUpdated);
             }
             closeModal();
         } catch (e) { showToast(e.message, 'error'); } finally { setSaving(false); }
     }
 
     async function del(id) {
-        if (!await showConfirm('Delete Template', 'Are you sure you want to delete this template?', { danger: true, confirmLabel: 'Delete' })) return;
-        try { await api.deleteTemplate(id); setTemplates(prev => prev.filter(t => t.id !== id)); showToast('Template deleted'); }
+        if (!await showConfirm(UI_TEXT.deleteConfirmTitle, UI_TEXT.deleteConfirmMessage, { danger: true, confirmLabel: UI_TEXT.delete })) return;
+        try { await api.deleteTemplate(id); setTemplates(prev => prev.filter(t => t.id !== id)); showToast(UI_TEXT.templateDeleted); }
         catch (e) { showToast(e.message, 'error'); }
     }
 
@@ -500,38 +601,57 @@ export default function Templates() {
             {/* ── Header ── */}
             <div className="page-header">
                 <div>
-                    <h1 className="page-title">Message Templates</h1>
-                    <p className="page-sub">Create and manage reusable message templates</p>
+                    <h1 className="page-title">{UI_TEXT.pageTitle}</h1>
+                    <p className="page-sub">{UI_TEXT.pageSubtitle}</p>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <button className="btn btn-ghost btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.5"/></svg>
-                        Import
+                        {UI_TEXT.import}
                     </button>
                     <button className="btn btn-ghost btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                        Export
+                        {UI_TEXT.export}
                     </button>
-                    <button className="btn btn-primary" onClick={openAdd}>+ Create Template</button>
+                    <button className="btn btn-primary" onClick={openAdd}>{UI_TEXT.createTemplate}</button>
                 </div>
             </div>
 
+            {/* ── Loading State ── */}
+            {loading && (
+                <div className="templates-grid">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                        <div key={i} className="template-card" style={{ minHeight: 200 }}>
+                            <div className="template-card-body">
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                                    <Skeleton width="22px" height="22px" circle />
+                                    <Skeleton width="60%" height="18px" />
+                                </div>
+                                <Skeleton width="100%" height="14px" style={{ marginBottom: 8 }} />
+                                <Skeleton width="80%" height="14px" style={{ marginBottom: 12 }} />
+                                <Skeleton width="40%" height="20px" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+
             {/* ── Search / Filter bar ── */}
-            {templates.length > 0 && (
+            {!loading && templates.length > 0 && (
                 <div style={{ marginBottom: 20, display: 'flex', gap: 8, alignItems: 'center' }}>
                     <div style={{ position: 'relative', flex: 1 }}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15"
                             style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--txt3)', pointerEvents: 'none' }}>
                             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                         </svg>
-                        <input type="text" placeholder="Search templates…" value={search}
+                        <input type="text" placeholder={UI_TEXT.searchPlaceholder} value={search}
                             onChange={e => setSearch(e.target.value)}
                             style={{ paddingLeft: 34, width: '100%' }} />
                     </div>
                     {usedTypes.length > 1 && (
                         <select value={filterType} onChange={e => setFilterType(e.target.value)}
                             style={{ padding: '7px 10px', fontSize: 13, borderRadius: 'var(--radius)', border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--txt1)', width: 150, cursor: 'pointer', flexShrink: 0 }}>
-                            <option value="all">All Types</option>
+                            <option value="all">{UI_TEXT.allTypes}</option>
                             {usedTypes.map(k => {
                                 const def = TEMPLATE_TYPES.find(x => x.key === k);
                                 const cnt = templates.filter(t => inferTemplateType(t) === k).length;
@@ -543,19 +663,19 @@ export default function Templates() {
             )}
 
             {/* ── Grid / Empty state ── */}
-            {filtered.length === 0 ? (
+            {!loading && filtered.length === 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '80px 20px', gap: 16 }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" width="64" height="64" style={{ color: 'var(--txt3)' }}>
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
                         <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
                     </svg>
                     <div style={{ textAlign: 'center' }}>
-                        <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>No templates yet</h3>
-                        <p style={{ color: 'var(--txt3)', fontSize: 14, margin: 0 }}>Create your first message template to get started</p>
+                        <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>{UI_TEXT.noTemplatesTitle}</h3>
+                        <p style={{ color: 'var(--txt3)', fontSize: 14, margin: 0 }}>{UI_TEXT.noTemplatesSubtitle}</p>
                     </div>
-                    <button className="btn btn-primary" onClick={openAdd}>+ Create Template</button>
+                    <button className="btn btn-primary" onClick={openAdd}>{UI_TEXT.createTemplate}</button>
                 </div>
-            ) : (
+            ) : !loading && (
                 <div className="templates-grid">
                     {filtered.map(t => {
                         const tType = inferTemplateType(t);
@@ -586,10 +706,10 @@ export default function Templates() {
                                 <div className="template-card-actions">
                                     <button className="btn btn-ghost btn-xs" onClick={() => openPreview(t)}>
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="12" height="12" style={{ marginRight: 4 }}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                        Preview
+                                        {UI_TEXT.preview}
                                     </button>
-                                    <button className="btn btn-ghost btn-xs" onClick={() => openEdit(t)}>Edit</button>
-                                    <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)' }} onClick={() => del(t.id)}>Delete</button>
+                                    <button className="btn btn-ghost btn-xs" onClick={() => openEdit(t)}>{UI_TEXT.edit}</button>
+                                    <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)' }} onClick={() => del(t.id)}>{UI_TEXT.delete}</button>
                                 </div>
                             </div>
                         );
@@ -599,12 +719,12 @@ export default function Templates() {
 
             {/* ── Create / Edit Modal ── */}
             {modal && (
-                <Modal title={modal.mode === 'add' ? 'Create Template' : 'Edit Template'} onClose={closeModal} size="xl">
+                <Modal title={modal.mode === 'add' ? UI_TEXT.createModal : UI_TEXT.editModal} onClose={closeModal} size="xl">
 
                     {/* Template Type Picker */}
                     <div style={{ marginBottom: 20 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--txt2)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '.05em' }}>
-                            Template Type
+                            {UI_TEXT.templateType}
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                             {TEMPLATE_TYPES.map(typeDef => {
@@ -639,24 +759,24 @@ export default function Templates() {
 
                     {/* Template Name */}
                     <div className="form-group">
-                        <label>Template Name</label>
+                        <label>{UI_TEXT.templateName}</label>
                         <input type="text" value={form.name}
                             onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-                            placeholder="e.g. Welcome Message" />
+                            placeholder={UI_TEXT.templateNamePlaceholder} />
                     </div>
 
                     {/* Message Content */}
                     <div className="form-group">
                         <label>
-                            {['carousel','poll','contact','location'].includes(form.templateType) ? 'Intro Message' : 'Message Content'}
+                            {['carousel','poll','contact','location'].includes(form.templateType) ? UI_TEXT.introMessage : UI_TEXT.messageContent}
                             <span style={{ color: 'var(--txt3)', fontSize: 11, fontWeight: 400, marginLeft: 8 }}>
                                 {form.templateType === 'carousel'
-                                    ? '— shown above the carousel'
+                                    ? UI_TEXT.introCarousel
                                     : form.templateType === 'poll'
-                                        ? '— optional text shown before the poll'
+                                        ? UI_TEXT.introPoll
                                         : form.templateType === 'contact' || form.templateType === 'location'
-                                            ? '— optional text shown above the card'
-                                            : "— use {{name}} for personalization"}
+                                            ? UI_TEXT.introCard
+                                            : UI_TEXT.personalization}
                             </span>
                         </label>
                         <textarea rows={['carousel','poll','contact','location'].includes(form.templateType) ? 3 : 5} ref={contentRef} value={form.content}
@@ -671,8 +791,8 @@ export default function Templates() {
 
                         <div style={{ marginTop: 10, padding: '10px 12px', background: 'rgba(74,158,255,.08)', border: '1px solid rgba(74,158,255,.28)', borderRadius: 'var(--radius)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-                                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt2)' }}>Shopify Variables</span>
-                                <span style={{ fontSize: 11, color: 'var(--txt3)' }}>Click to insert into message</span>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt2)' }}>{UI_TEXT.shopifyVariables}</span>
+                                <span style={{ fontSize: 11, color: 'var(--txt3)' }}>{UI_TEXT.clickToInsert}</span>
                             </div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                 <button type="button" className="btn btn-ghost btn-xs" onClick={() => insertAtContent('{{name}}')}>{'{{name}}'}</button>
@@ -685,8 +805,8 @@ export default function Templates() {
                         {/* ── Sequential Variables ── */}
                         <div style={{ marginTop: 10, padding: '10px 12px', background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt2)' }}>🔄 Sequential Variables</span>
-                                <button type="button" className="btn btn-ghost btn-xs" style={{ fontSize: 11 }} onClick={() => setShowVarAdd(p => !p)}>+ Add Variable</button>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt2)' }}>{UI_TEXT.sequentialVariables}</span>
+                                <button type="button" className="btn btn-ghost btn-xs" style={{ fontSize: 11 }} onClick={() => setShowVarAdd(p => !p)}>{UI_TEXT.addVariable}</button>
                             </div>
                             {(form.variables || []).length > 0 && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: showVarAdd ? 8 : 0 }}>
@@ -694,7 +814,7 @@ export default function Templates() {
                                         <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: 'var(--bg)', borderRadius: 5, fontSize: 12 }}>
                                             <code style={{ color: 'var(--green)', flex: '0 0 auto', fontSize: 12 }}>{'{' + v.name + '}'}</code>
                                             <span style={{ flex: 1, color: 'var(--txt3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.values.join(', ')}</span>
-                                            <button type="button" className="btn btn-ghost btn-xs" style={{ fontSize: 11 }} onClick={() => insertAtContent(`{${v.name}}`)}>Insert</button>
+                                            <button type="button" className="btn btn-ghost btn-xs" style={{ fontSize: 11 }} onClick={() => insertAtContent(`{${v.name}}`)}>{UI_TEXT.insert}</button>
                                             <button type="button" className="btn btn-ghost btn-xs" style={{ fontSize: 11, color: 'var(--red)' }} onClick={() => setForm(p => ({ ...p, variables: p.variables.filter((_, i) => i !== idx) }))}>✕</button>
                                         </div>
                                     ))}
@@ -704,8 +824,8 @@ export default function Templates() {
                                 <div style={{ display: 'flex', gap: 5, alignItems: 'center', marginTop: 4 }}>
                                     <input type="text" value={varForm.name} onChange={e => setVarForm(p => ({ ...p, name: e.target.value }))} placeholder="var_name" style={{ width: 90, fontSize: 12, padding: '4px 7px' }} />
                                     <input type="text" value={varForm.values} onChange={e => setVarForm(p => ({ ...p, values: e.target.value }))} placeholder="Hi, Hello, Good morning" style={{ flex: 1, fontSize: 12, padding: '4px 7px' }} />
-                                    <button type="button" className="btn btn-primary btn-xs" onClick={addTemplateVariable}>Add</button>
-                                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setShowVarAdd(false); setVarForm({ name: '', values: '' }); }}>Cancel</button>
+                                    <button type="button" className="btn btn-primary btn-xs" onClick={addTemplateVariable}>{UI_TEXT.addVariable.replace('+ ', '')}</button>
+                                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setShowVarAdd(false); setVarForm({ name: '', values: '' }); }}>{UI_TEXT.cancel}</button>
                                 </div>
                             ) : !(form.variables || []).length && (
                                 <p style={{ fontSize: 11, color: 'var(--txt3)', margin: 0 }}>Variables cycle through values per contact. Use <code style={{ color: 'var(--txt2)' }}>{'{varname}'}</code> in your message.</p>
@@ -716,25 +836,25 @@ export default function Templates() {
                     {/* Carousel Settings */}
                     {form.templateType === 'carousel' && (
                         <div className="form-group" style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '14px 14px 10px' }}>
-                            <label style={{ marginBottom: 12, fontWeight: 600 }}>Carousel Settings</label>
+                            <label style={{ marginBottom: 12, fontWeight: 600 }}>{UI_TEXT.carouselSettings}</label>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Title <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.title} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                     <input type="text" value={form.carouselTitle}
                                         onChange={e => setForm(p => ({ ...p, carouselTitle: e.target.value }))}
-                                        placeholder="Carousel title" />
+                                        placeholder={UI_TEXT.title} />
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Subtitle <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.subtitle} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                     <input type="text" value={form.carouselSubtitle}
                                         onChange={e => setForm(p => ({ ...p, carouselSubtitle: e.target.value }))}
-                                        placeholder="Carousel subtitle" />
+                                        placeholder={UI_TEXT.subtitle} />
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Footer <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.footer} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                     <input type="text" value={form.carouselFooter}
                                         onChange={e => setForm(p => ({ ...p, carouselFooter: e.target.value }))}
-                                        placeholder="Carousel footer" />
+                                        placeholder={UI_TEXT.footer} />
                                 </div>
                             </div>
                         </div>
@@ -743,16 +863,16 @@ export default function Templates() {
                     {/* Contact fields */}
                     {form.templateType === 'contact' && (
                         <div className="form-group" style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '14px 14px 10px' }}>
-                            <label style={{ marginBottom: 12, fontWeight: 600 }}>👤 Contact Details</label>
+                            <label style={{ marginBottom: 12, fontWeight: 600 }}>{UI_TEXT.contactDetails}</label>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Contact Name <span style={{ color: 'var(--red)' }}>*</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.contactName} <span style={{ color: 'var(--red)' }}>*</span></div>
                                     <input type="text" value={form.contactName}
                                         onChange={e => setForm(p => ({ ...p, contactName: e.target.value }))}
                                         placeholder="e.g. John Doe" />
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Phone Number <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.phoneNumber} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                     <input type="text" value={form.contactPhone}
                                         onChange={e => setForm(p => ({ ...p, contactPhone: e.target.value }))}
                                         placeholder="e.g. +1 234 567 8900" />
@@ -764,29 +884,29 @@ export default function Templates() {
                     {/* Location fields */}
                     {form.templateType === 'location' && (
                         <div className="form-group" style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '14px 14px 10px' }}>
-                            <label style={{ marginBottom: 12, fontWeight: 600 }}>📍 Location Details</label>
+                            <label style={{ marginBottom: 12, fontWeight: 600 }}>{UI_TEXT.locationDetails}</label>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Location Name <span style={{ color: 'var(--red)' }}>*</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.locationName} <span style={{ color: 'var(--red)' }}>*</span></div>
                                     <input type="text" value={form.locationName}
                                         onChange={e => setForm(p => ({ ...p, locationName: e.target.value }))}
                                         placeholder="e.g. Our Main Office" />
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Address <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.address} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                     <input type="text" value={form.locationAddress}
                                         onChange={e => setForm(p => ({ ...p, locationAddress: e.target.value }))}
                                         placeholder="e.g. 123 Main Street, City" />
                                 </div>
                                 <div style={{ display: 'flex', gap: 10 }}>
                                     <div style={{ flex: 1 }}>
-                                        <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Latitude <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                        <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.latitude} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                         <input type="text" value={form.locationLat}
                                             onChange={e => setForm(p => ({ ...p, locationLat: e.target.value }))}
                                             placeholder="e.g. 37.7749" />
                                     </div>
                                     <div style={{ flex: 1 }}>
-                                        <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Longitude <span style={{ fontWeight: 400 }}>(Optional)</span></div>
+                                        <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.longitude} <span style={{ fontWeight: 400 }}>({UI_TEXT.optional})</span></div>
                                         <input type="text" value={form.locationLng}
                                             onChange={e => setForm(p => ({ ...p, locationLng: e.target.value }))}
                                             placeholder="e.g. -122.4194" />
@@ -799,7 +919,7 @@ export default function Templates() {
                     {/* Poll builder */}
                     {form.templateType === 'poll' && (<>
                         <div className="form-group">
-                            <label>Poll Question</label>
+                            <label>{UI_TEXT.pollQuestion}</label>
                             <input type="text" value={form.pollQuestion}
                                 onChange={e => setForm(p => ({ ...p, pollQuestion: e.target.value }))}
                                 placeholder="e.g. What is your favorite color?" />
@@ -808,13 +928,13 @@ export default function Templates() {
                         <div className="form-group">
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                                 <label style={{ marginBottom: 0 }}>
-                                    Poll Options
+                                    {UI_TEXT.pollOptions}
                                     <span style={{ color: 'var(--txt3)', fontWeight: 400, fontSize: 11, marginLeft: 6 }}>(2–12)</span>
                                 </label>
                                 {form.pollOptions.length < 12 && (
                                     <button type="button" className="btn btn-primary btn-sm"
                                         onClick={() => setForm(p => ({ ...p, pollOptions: [...p.pollOptions, ''] }))}>
-                                        Add Option
+                                        {UI_TEXT.addOption}
                                     </button>
                                 )}
                             </div>
@@ -837,21 +957,21 @@ export default function Templates() {
 
                         <div className="form-group">
                             <label>
-                                📎 Media Attachment
-                                <span style={{ color: 'var(--txt3)', fontSize: 11, fontWeight: 400, marginLeft: 6 }}>(Optional)</span>
+                                {UI_TEXT.mediaAttachment}
+                                <span style={{ color: 'var(--txt3)', fontSize: 11, fontWeight: 400, marginLeft: 6 }}>({UI_TEXT.optional})</span>
                             </label>
                             <p style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 10 }}>Add an image, video, audio, or document to your poll message</p>
                             {mediaName ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'var(--bg2)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }}>
                                     <span style={{ flex: 1, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{mediaName}</span>
-                                    <button type="button" className="btn btn-ghost btn-xs" style={{ color: 'var(--red)', flexShrink: 0 }} onClick={clearMedia}>Remove</button>
+                                    <button type="button" className="btn btn-ghost btn-xs" style={{ color: 'var(--red)', flexShrink: 0 }} onClick={clearMedia}>{UI_TEXT.remove}</button>
                                 </div>
                             ) : (
                                 <div onClick={() => mediaRef.current.click()}
                                     style={{ border: '2px dashed var(--border)', borderRadius: 'var(--radius)', padding: '32px 20px', textAlign: 'center', cursor: 'pointer', background: 'var(--bg2)' }}>
                                     <div style={{ fontSize: 22, marginBottom: 8 }}>📎</div>
-                                    <div style={{ color: 'var(--blue, #4a9eff)', fontWeight: 500, marginBottom: 4 }}>Click to upload media</div>
-                                    <div style={{ fontSize: 12, color: 'var(--txt3)' }}>Images, videos, audio, or documents</div>
+                                    <div style={{ color: 'var(--blue, #4a9eff)', fontWeight: 500, marginBottom: 4 }}>{UI_TEXT.clickToUpload}</div>
+                                    <div style={{ fontSize: 12, color: 'var(--txt3)' }}>{UI_TEXT.supportedFormats}</div>
                                 </div>
                             )}
                             <input ref={mediaRef} type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
@@ -883,14 +1003,14 @@ export default function Templates() {
                     {/* Image upload (image / interactive types) */}
                     {showImageUpload && (
                         <div className="form-group">
-                            <label>Image</label>
+                            <label>{UI_TEXT.image}</label>
                             {imgPreview ? (
                                 <div className="image-preview-wrap">
                                     <img src={imgPreview} alt="" className="image-preview-img" />
-                                    <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)', marginLeft: 8 }} onClick={clearImage}>Remove</button>
+                                    <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)', marginLeft: 8 }} onClick={clearImage}>{UI_TEXT.remove}</button>
                                 </div>
                             ) : (
-                                <button className="btn btn-ghost btn-sm" onClick={() => imgRef.current.click()}>📷 Attach Image</button>
+                                <button className="btn btn-ghost btn-sm" onClick={() => imgRef.current.click()}>{UI_TEXT.attachImage}</button>
                             )}
                             <input ref={imgRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={onImagePick} />
                         </div>
@@ -901,13 +1021,13 @@ export default function Templates() {
                         <div className="form-group">
                             <label>
                                 {mediaFileType === 'video' ? '🎬' : mediaFileType === 'audio' ? '🔊' : '📎'}{' '}
-                                Attach {mediaFileType.charAt(0).toUpperCase() + mediaFileType.slice(1)} File
+                                {UI_TEXT.attachFile.replace('{type}', mediaFileType.charAt(0).toUpperCase() + mediaFileType.slice(1))}
                                 <span style={{ color: 'var(--txt3)', fontSize: 11, fontWeight: 400, marginLeft: 6 }}>(optional — saved with template)</span>
                             </label>
                             {mediaName ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'var(--bg2)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }}>
                                     <span style={{ flex: 1, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{mediaName}</span>
-                                    <button type="button" className="btn btn-ghost btn-xs" style={{ color: 'var(--red)', flexShrink: 0 }} onClick={clearMedia}>Remove</button>
+                                    <button type="button" className="btn btn-ghost btn-xs" style={{ color: 'var(--red)', flexShrink: 0 }} onClick={clearMedia}>{UI_TEXT.remove}</button>
                                 </div>
                             ) : (
                                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => mediaRef.current.click()}>
@@ -923,7 +1043,7 @@ export default function Templates() {
                     {/* Buttons — Quick Reply / CTA URL / CTA Phone / Copy Code */}
                     {form.buttonType === 'quick-reply' && (
                         <div className="form-group">
-                            <label>Buttons <span style={{ color: 'var(--txt3)', fontSize: 11, fontWeight: 400 }}>(max {btnMax})</span></label>
+                            <label>{UI_TEXT.buttons} <span style={{ color: 'var(--txt3)', fontSize: 11, fontWeight: 400 }}>(max {btnMax})</span></label>
 
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                                 {form.buttons.map((btn, i) => {
@@ -1002,7 +1122,7 @@ export default function Templates() {
                                     <button type="button" className="btn btn-primary btn-sm"
                                         style={{ display: 'flex', alignItems: 'center', gap: 5 }}
                                         onClick={() => setShowBtnTypeMenu(p => !p)}>
-                                        + Add Button
+                                        {UI_TEXT.addButton}
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="11" height="11"><polyline points="6 9 12 15 18 9"/></svg>
                                     </button>
                                     {showBtnTypeMenu && (<>
@@ -1035,10 +1155,10 @@ export default function Templates() {
                     {form.buttonType === 'list' && (
                         <div className="form-group">
                             <div className="form-group" style={{ marginBottom: 8 }}>
-                                <label>List Button Label</label>
+                                <label>{UI_TEXT.listButtonLabel}</label>
                                 <input type="text" value={form.listButtonText}
                                     onChange={e => setForm(p => ({ ...p, listButtonText: e.target.value }))}
-                                    placeholder="View Options" />
+                                    placeholder={UI_TEXT.listButtonLabel} />
                             </div>
                             {form.listSections.map((sec, si) => (
                                 <div key={si} className="list-section-block">
@@ -1065,7 +1185,7 @@ export default function Templates() {
                         <div className="form-group">
                             <div style={{ marginBottom: 12 }}>
                                 <label style={{ marginBottom: 0 }}>
-                                    Carousel Cards
+                                    {UI_TEXT.carouselCards}
                                     <span style={{ color: 'var(--txt3)', fontWeight: 400, marginLeft: 6 }}>
                                         ({form.cards.length} card{form.cards.length !== 1 ? 's' : ''} · min 2, max 10)
                                     </span>
@@ -1080,31 +1200,31 @@ export default function Templates() {
                                         {/* Card header */}
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                                             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt2)', textTransform: 'uppercase', letterSpacing: '.05em' }}>
-                                                Card {ci + 1}
+                                                {UI_TEXT.card} {ci + 1}
                                             </span>
                                             {form.cards.length > 2 && (
-                                                <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)' }} onClick={() => remCard(ci)}>✕ Remove</button>
+                                                <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)' }} onClick={() => remCard(ci)}>✕ {UI_TEXT.remove}</button>
                                             )}
                                         </div>
 
                                         {/* Card image */}
                                         <div style={{ marginBottom: 10 }}>
-                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 6 }}>Image (optional)</div>
+                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 6 }}>{UI_TEXT.cardImage}</div>
                                             {cardPreview[ci] ? (
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                                     <img src={cardPreview[ci]} alt="" style={{ height: 56, width: 88, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }} />
-                                                    <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)' }} onClick={() => clearCardImage(ci)}>Remove</button>
+                                                    <button className="btn btn-ghost btn-xs" style={{ color: 'var(--red)' }} onClick={() => clearCardImage(ci)}>{UI_TEXT.remove}</button>
                                                 </div>
                                             ) : (
                                                 <button className="btn btn-ghost btn-sm" onClick={() => { if (!cardImgRefs.current[ci]) cardImgRefs.current[ci] = document.createElement('input'); cardImgRefs.current[ci].type = 'file'; cardImgRefs.current[ci].accept = 'image/*'; cardImgRefs.current[ci].onchange = e => onCardImagePick(ci, e); cardImgRefs.current[ci].click(); }}>
-                                                    📷 Attach Image
+                                                    {UI_TEXT.attachImage}
                                                 </button>
                                             )}
                                         </div>
 
                                         {/* Card body text */}
                                         <div style={{ marginBottom: 8 }}>
-                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Card Text</div>
+                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.cardText}</div>
                                             <textarea rows={2} value={card.text}
                                                 onChange={e => setCardField(ci, 'text', e.target.value)}
                                                 placeholder="Product name or description…"
@@ -1113,7 +1233,7 @@ export default function Templates() {
 
                                         {/* Card footer */}
                                         <div style={{ marginBottom: 8 }}>
-                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Footer (optional)</div>
+                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.cardFooter}</div>
                                             <input type="text" value={card.footer}
                                                 onChange={e => setCardField(ci, 'footer', e.target.value)}
                                                 placeholder="e.g. Starting from $99" />
@@ -1121,7 +1241,7 @@ export default function Templates() {
 
                                         {/* Card buttons (max 2) */}
                                         <div>
-                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>Buttons (max 2, optional)</div>
+                                            <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 4 }}>{UI_TEXT.cardButtons}</div>
                                             <div style={{ display: 'flex', gap: 8 }}>
                                                 {[0, 1].map(bi => (
                                                     <input key={bi} type="text"
@@ -1136,14 +1256,14 @@ export default function Templates() {
                                 ))}
                             </div>
                             {form.cards.length < 10 && (
-                                <button className="btn btn-ghost btn-sm" style={{ marginTop: 12, width: '100%' }} onClick={addCard}>+ Add Card</button>
+                                <button className="btn btn-ghost btn-sm" style={{ marginTop: 12, width: '100%' }} onClick={addCard}>{UI_TEXT.addCard}</button>
                             )}
                         </div>
                     )}
 
                     <div className="modal-footer">
-                        <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
-                        <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Template'}</button>
+                        <button className="btn btn-ghost" onClick={closeModal}>{UI_TEXT.cancel}</button>
+                        <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? UI_TEXT.saving : UI_TEXT.save}</button>
                     </div>
                 </Modal>
             )}
@@ -1375,8 +1495,8 @@ export default function Templates() {
                         )}
 
                         <div className="modal-footer">
-                            <button className="btn btn-ghost" onClick={() => setPreviewModal(null)}>Close</button>
-                            <button className="btn btn-primary" onClick={() => { setPreviewModal(null); openEdit(pt); }}>Edit Template</button>
+                            <button className="btn btn-ghost" onClick={() => setPreviewModal(null)}>{UI_TEXT.closeModal}</button>
+                            <button className="btn btn-primary" onClick={() => { setPreviewModal(null); openEdit(pt); }}>{UI_TEXT.editTemplate}</button>
                         </div>
                     </Modal>
                 );

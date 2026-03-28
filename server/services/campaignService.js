@@ -294,10 +294,21 @@ router.post('/:id/send', async (req, res) => {
                     const tplMediaType = template.imageFile ? 'image'
                         : template.mediaFile ? (template.mediaType || template.templateType || 'document')
                         : null;
+                    
+                    // Process button URLs to replace variables like {{checkout_link}}
+                    const processedButtons = Array.isArray(template.buttons) 
+                        ? template.buttons.filter(Boolean).map(btn => {
+                            if (typeof btn === 'object' && btn.url) {
+                                return { ...btn, url: applyCartRecoveryPlaceholders(btn.url, msg) };
+                            }
+                            return btn;
+                        })
+                        : [];
+                    
                     await activeDevice.sendMessage(
                         chatId, text, imagePath,
                         template.buttonType || 'none',
-                        Array.isArray(template.buttons) ? template.buttons.filter(Boolean) : [],
+                        processedButtons,
                         template.listButtonText || 'View Options',
                         Array.isArray(template.listSections) ? template.listSections : [],
                         tplMediaType
