@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 
-function CountdownTimer({ entry }) {
+function CountdownTimer({ entry, delayMinutes = 10 }) {
     const [remaining, setRemaining] = useState('');
 
     useEffect(() => {
         const updateTimer = () => {
             const targetMs = entry.nextSendAt
                 ? new Date(entry.nextSendAt).getTime()
-                : new Date(entry.lastEventAt || entry.createdAt).getTime() + 2 * 60 * 1000;
+                : new Date(entry.lastEventAt || entry.createdAt).getTime() + delayMinutes * 60 * 1000;
             const remainingMs = Math.max(0, targetMs - Date.now());
 
             if (remainingMs === 0) {
@@ -23,12 +23,12 @@ function CountdownTimer({ entry }) {
         updateTimer();
         const interval = setInterval(updateTimer, 1000);
         return () => clearInterval(interval);
-    }, [entry]);
+    }, [entry, delayMinutes]);
 
     return <span style={{ fontWeight: 500, color: remaining === 'Moving...' ? 'var(--orange)' : 'var(--txt1)' }}>{remaining}</span>;
 }
 
-export default function RecentCartEvents({ entries, onMarkRecovered, onMoveToAbandoned }) {
+export default function RecentCartEvents({ entries, onMarkRecovered, onMoveToAbandoned, delayMinutes = 10 }) {
     const panelStyle = {
         background: 'var(--bg2)',
         border: '1.5px solid var(--border)',
@@ -69,7 +69,7 @@ export default function RecentCartEvents({ entries, onMarkRecovered, onMoveToAba
                                     ) : '-'}
                                 </td>
                                 <td>
-                                    <CountdownTimer entry={entry} />
+                                    <CountdownTimer entry={entry} delayMinutes={delayMinutes} />
                                 </td>
                                 <td>
                                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -13,7 +13,8 @@ const fs     = require('fs');
 const path   = require('path');
 const crypto = require('crypto');
 
-const ADMIN_PANEL_URL = 'https://zyqora-admin.vercel.app';
+// Admin panel URL for license validation
+const ADMIN_PANEL_URL = 'https://admin.qwiksend.in';
 
 // Secret stored as individual char codes — hidden deeper in bytecode
 const _c = [90,121,113,36,55,109,75,112,57,120,76,118,50,87,110,66,100,53,116,89,115,54,104,74,102,81,101,49,99,82,56,117,65,111,86,122,51,84,71,119];

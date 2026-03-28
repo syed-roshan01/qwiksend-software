@@ -2,6 +2,76 @@ import { useState, useEffect, useRef } from 'react';
 import { useApp } from '../contexts/AppContext.jsx';
 import { api } from '../api.js';
 import Modal from '../components/Modal.jsx';
+import { Skeleton } from '../components/Skeleton.jsx';
+
+const UI_TEXT = {
+    pageTitle: 'Campaigns',
+    pageSubtitle: 'Bulk WhatsApp campaigns with multi-device distribution and safety controls.',
+    createCampaign: '+ Create Campaign',
+    searchPlaceholder: 'Search campaigns...',
+    all: 'All',
+    draft: 'Draft',
+    running: 'Running',
+    paused: 'Paused',
+    completed: 'Completed',
+    failed: 'Failed',
+    noCampaigns: 'No campaigns found.',
+    viewDetails: 'View Details',
+    pause: 'Pause',
+    resume: 'Resume',
+    send: 'Send',
+    resend: 'Resend',
+    retryFailed: 'Retry Failed',
+    delete: 'Delete',
+    createModal: 'Create Campaign',
+    campaignName: 'Campaign Name',
+    whatsappSessions: 'WhatsApp Sessions',
+    noConnectedDevices: 'No connected devices.',
+    messageType: 'Message Type',
+    template: 'Template',
+    text: 'Text',
+    templateRequired: 'Template (Required for Abandoned Checkouts)',
+    abandonedTemplateNote: 'Abandoned audience uses templates only.',
+    sendMode: 'Send Mode',
+    safestSend: 'Safest Send',
+    safeSend: 'Safe Send',
+    instantSend: 'Instant Send',
+    messageContent: 'Message Content',
+    random: 'Random',
+    name: 'Name',
+    addVariable: '+ Add Variable',
+    templatesSelected: 'Templates ({count} selected)',
+    shopifyPlaceholders: 'Shopify placeholders supported: ',
+    recipientSource: 'Recipient Source',
+    manualNumbers: 'Manual Numbers',
+    abandonedCheckouts: 'Abandoned Checkouts (Shopify)',
+    sendAfter: 'Send After (Minutes)',
+    abandonedRecipients: 'Abandoned Checkout Recipients',
+    clearAll: 'Clear All',
+    selectAll: 'Select All',
+    noAbandoned: 'No abandoned checkout entries available.',
+    recipientNumbers: 'Recipient Numbers',
+    recipientsResolved: '{count} recipients resolved.',
+    cancel: 'Cancel',
+    creating: 'Creating...',
+    create: 'Create Campaign',
+    close: 'Close',
+    campaignStarted: 'Campaign started',
+    campaignPaused: 'Campaign paused',
+    campaignCreated: 'Campaign created',
+    campaignCloned: 'Campaign cloned - click Send to start',
+    retryCreated: 'Retry campaign created - click Send to start',
+    campaignDeleted: 'Campaign deleted',
+    deleteConfirmTitle: 'Delete Campaign',
+    deleteConfirmMessage: 'Are you sure you want to delete this campaign?',
+    nameRequired: 'Campaign name required',
+    sessionRequired: 'Select at least one WhatsApp session',
+    templateRequiredError: 'Select at least one template',
+    messageRequired: 'Message content is required',
+    numberRequired: 'Enter at least one recipient number',
+    abandonedRequired: 'Select at least one abandoned checkout',
+    loading: 'Loading...',
+};
 
 const STATUS_COLOR = {
     draft: 'var(--txt3)',
@@ -32,6 +102,7 @@ export default function Campaigns() {
     const [templates, setTemplates] = useState([]);
     const [devices, setDevices] = useState([]);
     const [abandonedEntries, setAbandonedEntries] = useState([]);
+    const [loading, setLoading] = useState(true);
 
     const [modal, setModal] = useState(false);
     const [detailModal, setDetail] = useState(null);
@@ -47,6 +118,7 @@ export default function Campaigns() {
     const msgRef = useRef(null);
 
     async function load() {
+        setLoading(true);
         try {
             const [c, t, d, rec] = await Promise.all([
                 api.getCampaigns(),
@@ -63,6 +135,8 @@ export default function Campaigns() {
             setAbandonedEntries(abandoned);
         } catch {
             // no-op
+        } finally {
+            setLoading(false);
         }
     }
 
@@ -116,14 +190,14 @@ export default function Campaigns() {
     }
 
     async function save() {
-        if (!form.name.trim()) return showToast('Campaign name required', 'error');
-        if (form.deviceIds.length === 0) return showToast('Select at least one WhatsApp session', 'error');
-        if (form.msgType === 'template' && form.templateIds.length === 0) return showToast('Select at least one template', 'error');
-        if (form.msgType === 'text' && !form.textMessage.trim()) return showToast('Message content is required', 'error');
+        if (!form.name.trim()) return showToast(UI_TEXT.nameRequired, 'error');
+        if (form.deviceIds.length === 0) return showToast(UI_TEXT.sessionRequired, 'error');
+        if (form.msgType === 'template' && form.templateIds.length === 0) return showToast(UI_TEXT.templateRequiredError, 'error');
+        if (form.msgType === 'text' && !form.textMessage.trim()) return showToast(UI_TEXT.messageRequired, 'error');
 
         const numbers = form.pastedNumbers.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
-        if (form.audienceSource === 'manual' && !numbers.length) return showToast('Enter at least one recipient number', 'error');
-        if (form.audienceSource === 'abandoned' && !form.cartRecoveryIds.length) return showToast('Select at least one abandoned checkout', 'error');
+        if (form.audienceSource === 'manual' && !numbers.length) return showToast(UI_TEXT.numberRequired, 'error');
+        if (form.audienceSource === 'abandoned' && !form.cartRecoveryIds.length) return showToast(UI_TEXT.abandonedRequired, 'error');
 
         setSaving(true);
         try {
@@ -152,7 +226,7 @@ export default function Campaigns() {
             }
             setCampaigns((prev) => [...prev, c]);
             setModal(false);
-            showToast('Campaign created');
+            showToast(UI_TEXT.campaignCreated);
         } catch (e) {
             showToast(e.message, 'error');
         } finally {
@@ -164,7 +238,7 @@ export default function Campaigns() {
         try {
             const clone = await api.resendCampaign(id);
             setCampaigns((prev) => [...prev, clone]);
-            showToast('Campaign cloned - click Send to start', 'info');
+            showToast(UI_TEXT.campaignCloned, 'info');
         } catch (e) {
             showToast(e.message, 'error');
         }
@@ -174,7 +248,7 @@ export default function Campaigns() {
         try {
             const clone = await api.retryFailedCampaign(id);
             setCampaigns((prev) => [...prev, clone]);
-            showToast('Retry campaign created - click Send to start', 'info');
+            showToast(UI_TEXT.retryCreated, 'info');
         } catch (e) {
             showToast(e.message, 'error');
         }
@@ -184,7 +258,7 @@ export default function Campaigns() {
         setCampaigns((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'running' } : c)));
         try {
             await api.sendCampaign(id);
-            showToast('Campaign started', 'info');
+            showToast(UI_TEXT.campaignStarted, 'info');
         } catch (e) {
             setCampaigns((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'draft' } : c)));
             showToast(e.message, 'error');
@@ -195,7 +269,7 @@ export default function Campaigns() {
         setCampaigns((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'paused' } : c)));
         try {
             await api.pauseCampaign(id);
-            showToast('Campaign paused', 'info');
+            showToast(UI_TEXT.campaignPaused, 'info');
         } catch (e) {
             setCampaigns((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'running' } : c)));
             showToast(e.message, 'error');
@@ -203,7 +277,7 @@ export default function Campaigns() {
     }
 
     async function del(id) {
-        const ok = await showConfirm('Delete Campaign', 'Are you sure you want to delete this campaign?', { danger: true, confirmLabel: 'Delete' });
+        const ok = await showConfirm(UI_TEXT.deleteConfirmTitle, UI_TEXT.deleteConfirmMessage, { danger: true, confirmLabel: UI_TEXT.delete });
         if (!ok) return;
 
         try {
@@ -214,7 +288,7 @@ export default function Campaigns() {
                 delete updated[id];
                 return updated;
             });
-            showToast('Campaign deleted');
+            showToast(UI_TEXT.campaignDeleted);
         } catch (e) {
             showToast(e.message, 'error');
         }
@@ -248,42 +322,67 @@ export default function Campaigns() {
         <div className="page-content">
             <div className="page-header">
                 <div>
-                    <h1>Campaigns</h1>
-                    <p className="page-sub">Bulk WhatsApp campaigns with multi-device distribution and safety controls.</p>
+                    <h1>{UI_TEXT.pageTitle}</h1>
+                    <p className="page-sub">{UI_TEXT.pageSubtitle}</p>
                 </div>
                 <button className="btn btn-primary" onClick={() => { setForm(EMPTY_FORM); setModal(true); load(); }}>
-                    + Create Campaign
+                    {UI_TEXT.createCampaign}
                 </button>
             </div>
 
             <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
                 <input
                     style={{ flex: 1, minWidth: 0 }}
-                    placeholder="Search campaigns..."
+                    placeholder={UI_TEXT.searchPlaceholder}
                     value={campaignSearch}
                     onChange={(e) => setCampaignSearch(e.target.value)}
                 />
                 <select value={campaignFilter} onChange={(e) => setCampaignFilter(e.target.value)} style={{ flex: '0 0 160px' }}>
-                    <option value="all">All</option>
-                    <option value="draft">Draft</option>
-                    <option value="running">Running</option>
-                    <option value="paused">Paused</option>
-                    <option value="completed">Completed</option>
-                    <option value="failed">Failed</option>
+                    <option value="all">{UI_TEXT.all}</option>
+                    <option value="draft">{UI_TEXT.draft}</option>
+                    <option value="running">{UI_TEXT.running}</option>
+                    <option value="paused">{UI_TEXT.paused}</option>
+                    <option value="completed">{UI_TEXT.completed}</option>
+                    <option value="failed">{UI_TEXT.failed}</option>
                 </select>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
-                {STAT_CARDS.map((s) => (
-                    <div key={s.label} className="card" style={{ padding: 12 }}>
-                        <div style={{ fontSize: 11, color: 'var(--txt3)' }}>{s.label}</div>
-                        <div style={{ fontSize: 20, fontWeight: 700 }}>{s.value}</div>
-                    </div>
-                ))}
-            </div>
+            {loading ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
+                    {Array.from({ length: 6 }).map((_, i) => (
+                        <div key={i} className="card" style={{ padding: 12 }}>
+                            <Skeleton width="60%" height="11px" style={{ marginBottom: 6 }} />
+                            <Skeleton width="40%" height="20px" />
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
+                    {STAT_CARDS.map((s) => (
+                        <div key={s.label} className="card" style={{ padding: 12 }}>
+                            <div style={{ fontSize: 11, color: 'var(--txt3)' }}>{s.label}</div>
+                            <div style={{ fontSize: 20, fontWeight: 700 }}>{s.value}</div>
+                        </div>
+                    ))}
+                </div>
+            )}
 
-            {visibleCampaigns.length === 0 ? (
-                <p className="empty-state">No campaigns found.</p>
+            {loading ? (
+                <div className="campaigns-list">
+                    {Array.from({ length: 3 }).map((_, i) => (
+                        <div key={i} className="campaign-card">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                                <Skeleton width="40%" height="20px" />
+                                <Skeleton width="60px" height="20px" />
+                            </div>
+                            <Skeleton width="100%" height="14px" style={{ marginBottom: 8 }} />
+                            <Skeleton width="80%" height="14px" style={{ marginBottom: 12 }} />
+                            <Skeleton width="100%" height="4px" />
+                        </div>
+                    ))}
+                </div>
+            ) : visibleCampaigns.length === 0 ? (
+                <p className="empty-state">{UI_TEXT.noCampaigns}</p>
             ) : (
                 <div className="campaigns-list">
                     {visibleCampaigns.map((c) => {
@@ -318,22 +417,22 @@ export default function Campaigns() {
                                 </div>
                                 {c.safetyNote && <div className="safety-note">{c.safetyNote}</div>}
                                 <div className="campaign-card-actions">
-                                    <button className="btn btn-ghost btn-sm" onClick={() => setDetail(c)}>View Details</button>
+                                    <button className="btn btn-ghost btn-sm" onClick={() => setDetail(c)}>{UI_TEXT.viewDetails}</button>
                                     {isRun ? (
-                                        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--orange)', borderColor: 'var(--orange)' }} onClick={() => pauseCampaign(c.id)}>Pause</button>
+                                        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--orange)', borderColor: 'var(--orange)' }} onClick={() => pauseCampaign(c.id)}>{UI_TEXT.pause}</button>
                                     ) : null}
                                     {(c.status === 'draft' || c.status === 'paused') ? (
-                                        <button className="btn btn-success btn-sm" onClick={() => sendCampaign(c.id)}>{c.status === 'paused' ? 'Resume' : 'Send'}</button>
+                                        <button className="btn btn-success btn-sm" onClick={() => sendCampaign(c.id)}>{c.status === 'paused' ? UI_TEXT.resume : UI_TEXT.send}</button>
                                     ) : null}
                                     {(c.status === 'completed' || c.status === 'failed') ? (
-                                        <button className="btn btn-ghost btn-sm" onClick={() => resendCampaign(c.id)}>Resend</button>
+                                        <button className="btn btn-ghost btn-sm" onClick={() => resendCampaign(c.id)}>{UI_TEXT.resend}</button>
                                     ) : null}
                                     {(c.status === 'completed' || c.status === 'failed') && failed > 0 ? (
                                         <button className="btn btn-ghost btn-sm" style={{ color: 'var(--red)', borderColor: 'rgba(239,68,68,.4)' }} onClick={() => retryFailed(c.id)}>
-                                            Retry Failed ({failed})
+                                            {UI_TEXT.retryFailed} ({failed})
                                         </button>
                                     ) : null}
-                                    {!isRun ? <button className="campaign-del-btn" title="Delete campaign" onClick={() => del(c.id)}>Delete</button> : null}
+                                    {!isRun ? <button className="campaign-del-btn" title={UI_TEXT.delete} onClick={() => del(c.id)}>{UI_TEXT.delete}</button> : null}
                                 </div>
                             </div>
                         );
@@ -342,17 +441,17 @@ export default function Campaigns() {
             )}
 
             {modal ? (
-                <Modal title="Create Campaign" onClose={() => setModal(false)} size="xl">
+                <Modal title={UI_TEXT.createModal} onClose={() => setModal(false)} size="xl">
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
                         <div>
                             <div className="form-group">
-                                <label>Campaign Name</label>
+                                <label>{UI_TEXT.campaignName}</label>
                                 <input value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} autoFocus />
                             </div>
 
                             <div className="form-group">
-                                <label>WhatsApp Sessions</label>
-                                {devices.length === 0 ? <p className="empty-state">No connected devices.</p> : (
+                                <label>{UI_TEXT.whatsappSessions}</label>
+                                {devices.length === 0 ? <p className="empty-state">{UI_TEXT.noConnectedDevices}</p> : (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                         {devices.map((d) => (
                                             <label key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
@@ -374,39 +473,39 @@ export default function Campaigns() {
                             </div>
 
                             <div className="form-group">
-                                <label>Message Type</label>
+                                <label>{UI_TEXT.messageType}</label>
                                 {form.audienceSource === 'abandoned' ? (
                                     <>
-                                        <input value="Template (Required for Abandoned Checkouts)" disabled />
-                                        <p style={{ marginTop: 6, fontSize: 12, color: 'var(--txt3)' }}>Abandoned audience uses templates only.</p>
+                                        <input value={UI_TEXT.templateRequired} disabled />
+                                        <p style={{ marginTop: 6, fontSize: 12, color: 'var(--txt3)' }}>{UI_TEXT.abandonedTemplateNote}</p>
                                     </>
                                 ) : (
                                     <select
                                         value={form.msgType}
                                         onChange={(e) => setForm((p) => ({ ...p, msgType: e.target.value }))}
                                     >
-                                        <option value="template">Template</option>
-                                        <option value="text">Text</option>
+                                        <option value="template">{UI_TEXT.template}</option>
+                                        <option value="text">{UI_TEXT.text}</option>
                                     </select>
                                 )}
                             </div>
 
                             <div className="form-group">
-                                <label>Send Mode</label>
+                                <label>{UI_TEXT.sendMode}</label>
                                 <select value={form.sendMode} onChange={(e) => setForm((p) => ({ ...p, sendMode: e.target.value }))}>
-                                    <option value="safest">Safest Send</option>
-                                    <option value="safe">Safe Send</option>
-                                    <option value="instant">Instant Send</option>
+                                    <option value="safest">{UI_TEXT.safestSend}</option>
+                                    <option value="safe">{UI_TEXT.safeSend}</option>
+                                    <option value="instant">{UI_TEXT.instantSend}</option>
                                 </select>
                             </div>
 
                             {form.msgType === 'text' ? (
                                 <div className="form-group">
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <label>Message Content</label>
+                                        <label>{UI_TEXT.messageContent}</label>
                                         <div style={{ display: 'flex', gap: 4 }}>
-                                            <button type="button" className="btn btn-ghost btn-xs" onClick={() => insertAtCursor('{{random}}')}>Random</button>
-                                            <button type="button" className="btn btn-ghost btn-xs" onClick={() => insertAtCursor('{{name}}')}>Name</button>
+                                            <button type="button" className="btn btn-ghost btn-xs" onClick={() => insertAtCursor('{{random}}')}>{UI_TEXT.random}</button>
+                                            <button type="button" className="btn btn-ghost btn-xs" onClick={() => insertAtCursor('{{name}}')}>{UI_TEXT.name}</button>
                                         </div>
                                     </div>
                                     <textarea
@@ -416,7 +515,7 @@ export default function Campaigns() {
                                         onChange={(e) => setForm((p) => ({ ...p, textMessage: e.target.value }))}
                                     />
                                     <div style={{ marginTop: 8 }}>
-                                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setShowVarAdd((x) => !x)}>+ Add Variable</button>
+                                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setShowVarAdd((x) => !x)}>{UI_TEXT.addVariable}</button>
                                         {showVarAdd ? (
                                             <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                                                 <input placeholder="var_name" value={varForm.name} onChange={(e) => setVarForm((p) => ({ ...p, name: e.target.value }))} />
@@ -428,7 +527,7 @@ export default function Campaigns() {
                                 </div>
                             ) : (
                                 <div className="form-group">
-                                    <label>Templates ({form.templateIds.length} selected)</label>
+                                    <label>{UI_TEXT.templatesSelected.replace('{count}', form.templateIds.length)}</label>
                                     <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 6 }}>
                                         {templates.map((t) => (
                                             <label key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px' }}>
@@ -439,7 +538,7 @@ export default function Campaigns() {
                                         ))}
                                     </div>
                                     <p style={{ marginTop: 8, fontSize: 12, color: 'var(--txt3)' }}>
-                                        Shopify placeholders supported: <code>{'{{name}}'}</code>, <code>{'{{phone}}'}</code>, <code>{'{{checkout_link}}'}</code>, <code>{'{{cart_items}}'}</code>
+                                        {UI_TEXT.shopifyPlaceholders}<code>{'{{name}}'}</code>, <code>{'{{phone}}'}</code>, <code>{'{{checkout_link}}'}</code>, <code>{'{{cart_items}}'}</code>
                                     </p>
                                 </div>
                             )}
@@ -447,7 +546,7 @@ export default function Campaigns() {
 
                         <div>
                             <div className="form-group">
-                                <label>Recipient Source</label>
+                                <label>{UI_TEXT.recipientSource}</label>
                                 <select
                                     value={form.audienceSource}
                                     onChange={(e) => {
@@ -459,15 +558,15 @@ export default function Campaigns() {
                                         }));
                                     }}
                                 >
-                                    <option value="manual">Manual Numbers</option>
-                                    <option value="abandoned">Abandoned Checkouts (Shopify)</option>
+                                    <option value="manual">{UI_TEXT.manualNumbers}</option>
+                                    <option value="abandoned">{UI_TEXT.abandonedCheckouts}</option>
                                 </select>
                             </div>
 
                             {form.audienceSource === 'abandoned' ? (
                                 <>
                                     <div className="form-group">
-                                        <label>Send After (Minutes)</label>
+                                        <label>{UI_TEXT.sendAfter}</label>
                                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginBottom: 8 }}>
                                             {[1, 30, 60, 1440, 2880].map((v) => (
                                                 <button
@@ -489,7 +588,7 @@ export default function Campaigns() {
                                     </div>
 
                                     <div className="form-group">
-                                        <label>Abandoned Checkout Recipients</label>
+                                        <label>{UI_TEXT.abandonedRecipients}</label>
                                         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
                                             <button
                                                 type="button"
@@ -501,12 +600,12 @@ export default function Campaigns() {
                                                         : abandonedEntries.map((x) => x.id),
                                                 }))}
                                             >
-                                                {form.cartRecoveryIds.length === abandonedEntries.length ? 'Clear All' : 'Select All'}
+                                                {form.cartRecoveryIds.length === abandonedEntries.length ? UI_TEXT.clearAll : UI_TEXT.selectAll}
                                             </button>
                                         </div>
                                         <div style={{ maxHeight: 290, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 6 }}>
                                             {abandonedEntries.length === 0 ? (
-                                                <p className="empty-state" style={{ margin: 6 }}>No abandoned checkout entries available.</p>
+                                                <p className="empty-state" style={{ margin: 6 }}>{UI_TEXT.noAbandoned}</p>
                                             ) : abandonedEntries.map((entry) => (
                                                 <label key={entry.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px' }}>
                                                     <input
@@ -527,7 +626,7 @@ export default function Campaigns() {
                                 </>
                             ) : (
                                 <div className="form-group">
-                                    <label>Recipient Numbers</label>
+                                    <label>{UI_TEXT.recipientNumbers}</label>
                                     <textarea
                                         rows={12}
                                         value={form.pastedNumbers}
@@ -538,14 +637,14 @@ export default function Campaigns() {
                             )}
 
                                 <p style={{ marginTop: 6, fontSize: 12, color: 'var(--txt3)' }}>
-                                    {resolvedCount()} recipients resolved.
+                                    {UI_TEXT.recipientsResolved.replace('{count}', resolvedCount())}
                                 </p>
                         </div>
                     </div>
 
                     <div className="modal-footer" style={{ marginTop: 16 }}>
-                        <button className="btn btn-ghost" onClick={() => setModal(false)}>Cancel</button>
-                        <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Creating...' : 'Create Campaign'}</button>
+                        <button className="btn btn-ghost" onClick={() => setModal(false)}>{UI_TEXT.cancel}</button>
+                        <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? UI_TEXT.creating : UI_TEXT.create}</button>
                     </div>
                 </Modal>
             ) : null}
@@ -554,7 +653,7 @@ export default function Campaigns() {
                 <Modal title={`Campaign: ${detailModal.name}`} onClose={() => setDetail(null)} size="xl">
                     <table className="data-table">
                         <thead>
-                            <tr><th>Name</th><th>Number</th><th>Status</th><th>Sent At</th><th>Error</th></tr>
+                            <tr><th>{UI_TEXT.name}</th><th>Number</th><th>Status</th><th>Sent At</th><th>Error</th></tr>
                         </thead>
                         <tbody>
                             {(mergedCampaigns.find((c) => c.id === detailModal.id)?.messages || detailModal.messages || []).map((m, i) => (
@@ -569,7 +668,7 @@ export default function Campaigns() {
                         </tbody>
                     </table>
                     <div className="modal-footer">
-                        <button className="btn btn-ghost" onClick={() => setDetail(null)}>Close</button>
+                        <button className="btn btn-ghost" onClick={() => setDetail(null)}>{UI_TEXT.close}</button>
                     </div>
                 </Modal>
             ) : null}

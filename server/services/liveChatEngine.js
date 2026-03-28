@@ -7,7 +7,7 @@ const socketSingleton = require('../socket');
 deviceManager.on('incoming_message', async ({ phone, jid, body, deviceId, pushName, msgId, timestamp, messageType, mediaData }) => {
     try {
         const chats  = await storage.getLiveChats();
-        const idx    = chats.findIndex(c => c.jid === jid && c.sessionId === deviceId);
+        const idx    = chats.findIndex(c => c.jid === jid && (c.sessionId === deviceId || c.deviceId === deviceId));
         const contacts = await storage.getContacts();
         const contact  = contacts.find(c => c.phone === phone || c.phone?.replace(/\D/g, '') === phone);
         const displayName = contact?.name || pushName || phone;
@@ -28,23 +28,28 @@ deviceManager.on('incoming_message', async ({ phone, jid, body, deviceId, pushNa
                 id:           `lc_${Date.now()}`,
                 jid,
                 phone,
+                deviceId:     deviceId,
                 sessionId:    deviceId,
                 contactName:  displayName,
+                name:         displayName,
                 status:       'open',
                 unreadCount:  1,
                 lastMessage:  body || '',
+                lastMessageTime: now,
                 lastMessageAt: now,
                 messages:     [msgRecord],
-                notes:        '',
+                notes:        [],
                 tags:         [],
                 createdAt:    now,
             });
         } else {
             const chat    = chats[idx];
             chat.lastMessage  = body || chat.lastMessage;
+            chat.lastMessageTime = now;
             chat.lastMessageAt = now;
             chat.unreadCount  = (chat.unreadCount || 0) + 1;
             chat.contactName  = displayName;
+            chat.name = displayName;
             if (chat.status === 'resolved') chat.status = 'open';
             if (!Array.isArray(chat.messages)) chat.messages = [];
             chat.messages.push(msgRecord);

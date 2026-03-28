@@ -7,13 +7,20 @@ export default function AbandonedCartsList({ entries, onMarkRecovered }) {
         overflow: 'visible',
     };
 
-    function statusBadgeClass(status) {
+    function statusBadgeClass(status, messageWasSent) {
         if (status === 'sent') return 'badge-sent';
-        if (status === 'recovered') return 'badge-done';
+        if (status === 'recovered') return messageWasSent ? 'badge-done' : 'badge-converted';
         if (status === 'abandoned') return 'badge-pending';
         if (status === 'failed') return 'badge-failed';
         if (status === 'skipped') return 'badge-gray';
         return 'badge-gray';
+    }
+
+    function getStatusLabel(status, messageWasSent) {
+        if (status === 'recovered') {
+            return messageWasSent ? 'recovered' : 'converted';
+        }
+        return status;
     }
 
     function messageSent(entry) {
@@ -41,7 +48,10 @@ export default function AbandonedCartsList({ entries, onMarkRecovered }) {
                             <tr>
                                 <td colSpan="7" className="empty-state">No abandoned checkouts.</td>
                             </tr>
-                        ) : entries.map((entry) => (
+                        ) : entries.map((entry) => {
+                            const wasMessageSent = messageSent(entry);
+                            const statusLabel = getStatusLabel(entry.status, wasMessageSent);
+                            return (
                             <tr key={entry.id}>
                                 <td>{entry.customerName || '-'}</td>
                                 <td>
@@ -56,10 +66,10 @@ export default function AbandonedCartsList({ entries, onMarkRecovered }) {
                                     ) : '-'}
                                 </td>
                                 <td>{new Date(entry.lastEventAt || entry.createdAt || Date.now()).toLocaleString()}</td>
-                                <td><span className={`badge ${statusBadgeClass(entry.status === 'recovered' ? 'recovered' : 'abandoned')}`}>{entry.status === 'recovered' ? 'recovered' : 'abandoned'}</span></td>
+                                <td><span className={`badge ${statusBadgeClass(entry.status, wasMessageSent)}`}>{statusLabel}</span></td>
                                 <td>
-                                    <span className={`badge ${messageSent(entry) ? 'badge-sent' : 'badge-gray'}`}>
-                                        {messageSent(entry) ? 'sent' : 'not sent'}
+                                    <span className={`badge ${wasMessageSent ? 'badge-sent' : 'badge-gray'}`}>
+                                        {wasMessageSent ? 'sent' : 'not sent'}
                                     </span>
                                 </td>
                                 <td>
@@ -70,7 +80,7 @@ export default function AbandonedCartsList({ entries, onMarkRecovered }) {
                                     ) : '—'}
                                 </td>
                             </tr>
-                        ))}
+                        )})}
                     </tbody>
                 </table>
             </div>

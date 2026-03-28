@@ -1,5 +1,42 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useApp } from '../contexts/AppContext.jsx';
+import { Skeleton } from '../components/Skeleton.jsx';
+
+const UI_TEXT = {
+    liveChat: 'Live Chat',
+    allSessions: 'All Sessions',
+    active: 'Active',
+    pending: 'Pending',
+    resolved: 'Resolved',
+    all: 'All',
+    searchPlaceholder: 'Search conversations...',
+    noConversations: 'No conversations yet',
+    noConversationsHint: 'Incoming messages will appear here automatically',
+    noMessages: 'No messages yet',
+    selectConversation: 'Select a conversation',
+    selectConversationHint: 'Choose a conversation from the list to start chatting',
+    typeMessage: 'Type a message...',
+    contactInfo: 'Contact Info',
+    noEmail: 'No email',
+    noCompany: 'No company',
+    conversationStats: 'Conversation Stats',
+    messages: 'Messages',
+    status: 'Status',
+    notes: 'Notes',
+    addNote: 'Add a note...',
+    cancel: 'Cancel',
+    save: 'Save',
+    noNotes: 'No notes yet',
+    quickActions: 'Quick Actions',
+    markResolved: 'Mark as Resolved',
+    markPending: 'Mark as Pending',
+    markActive: 'Mark as Active',
+    archive: 'Archive Conversation',
+    markedAs: 'Marked as {status}',
+    failedToUpdate: 'Failed to update',
+    failedToSend: 'Failed to send',
+    loading: 'Loading...',
+};
 
 const AVATAR_COLORS = ['#3b82f6','#8b5cf6','#06b6d4','#10b981','#f59e0b','#ef4444','#ec4899','#6366f1'];
 
@@ -49,6 +86,7 @@ export default function LiveChat() {
     const [noteText, setNoteText]           = useState('');
     const [addingNote, setAddingNote]       = useState(false);
     const [savingNote, setSavingNote]       = useState(false);
+    const [loading, setLoading]             = useState(true);
     const messagesEndRef = useRef(null);
     const pollRef        = useRef(null);
     const msgPollRef     = useRef(null);
@@ -67,8 +105,11 @@ export default function LiveChat() {
             if (deviceFilter) params.append('deviceId', deviceFilter);
             if (statusFilter !== 'all') params.append('status', statusFilter);
             const data = await fetch(`/api/live-chat?${params}`).then(r => r.json());
-            setConversations(Array.isArray(data) ? data : []);
-        } catch {}
+            // Always update if we got valid array data
+            if (Array.isArray(data)) {
+                setConversations(data);
+            }
+        } catch {} finally { setLoading(false); }
     }, [deviceFilter, statusFilter]);
 
     useEffect(() => {
@@ -81,7 +122,10 @@ export default function LiveChat() {
         if (!id) return;
         try {
             const data = await fetch(`/api/live-chat/${id}/messages`).then(r => r.json());
-            setChatDetail(data);
+            // Only update if we got valid data with messages array
+            if (data && Array.isArray(data.messages)) {
+                setChatDetail(data);
+            }
         } catch {}
     }, []);
 
@@ -116,7 +160,7 @@ export default function LiveChat() {
             setMsgInput('');
             await loadMessages(selectedId);
         } catch (e) {
-            showToast(e.message || 'Failed to send', 'error');
+            showToast(e.message || UI_TEXT.failedToSend, 'error');
         } finally {
             setSending(false);
         }
@@ -132,9 +176,9 @@ export default function LiveChat() {
             });
             setChatDetail(prev => prev ? { ...prev, chat: { ...prev.chat, status } } : prev);
             setConversations(prev => prev.map(c => c.id === selectedId ? { ...c, status } : c));
-            showToast(`Marked as ${status}`, 'success');
+            showToast(UI_TEXT.markedAs.replace('{status}', status), 'success');
             if (status === 'archived') { setSelectedId(null); setChatDetail(null); }
-        } catch { showToast('Failed to update', 'error'); }
+        } catch { showToast(UI_TEXT.failedToUpdate, 'error'); }
     }
 
     async function addNote() {
@@ -188,7 +232,7 @@ export default function LiveChat() {
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                            <span style={{ fontWeight: 700, fontSize: 15 }}>Live Chat</span>
+                            <span style={{ fontWeight: 700, fontSize: 15 }}>{UI_TEXT.liveChat}</span>
                         </div>
                         <button onClick={loadConversations} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--txt2)', padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center' }}>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -198,13 +242,13 @@ export default function LiveChat() {
                     {/* Device selector */}
                     <select value={deviceFilter} onChange={e => setDeviceFilter(e.target.value)}
                         style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg3)', color: 'var(--txt)', fontSize: 12.5, marginBottom: 12, colorScheme: 'dark', cursor: 'pointer' }}>
-                        <option value="">All Sessions</option>
+                        <option value="">{UI_TEXT.allSessions}</option>
                         {devices.map(d => <option key={d.id} value={d.id}>{d.name}{d.phone ? ` (${d.phone})` : ''}</option>)}
                     </select>
 
                     {/* Stats bar */}
                     <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                        {[['Active', 'active', counts.active, '#3b82f6'], ['Pending', 'pending', counts.pending, '#eab308'], ['Resolved', 'resolved', counts.resolved, '#22c55e']].map(([label, key, val, color], i) => (
+                        {[[UI_TEXT.active, 'active', counts.active, '#3b82f6'], [UI_TEXT.pending, 'pending', counts.pending, '#eab308'], [UI_TEXT.resolved, 'resolved', counts.resolved, '#22c55e']].map(([label, key, val, color], i) => (
                             <div key={key} onClick={() => setStatusFilter(key)}
                                 style={{ flex: 1, textAlign: 'center', padding: '8px 4px', cursor: 'pointer',
                                     borderRight: i < 2 ? '1px solid var(--border)' : 'none',
@@ -220,14 +264,14 @@ export default function LiveChat() {
                 <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
                     <div style={{ position: 'relative' }}>
                         <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--txt3)" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search conversations..."
+                        <input value={search} onChange={e => setSearch(e.target.value)} placeholder={UI_TEXT.searchPlaceholder}
                             style={{ width: '100%', padding: '7px 10px 7px 30px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg3)', color: 'var(--txt)', fontSize: 12.5, outline: 'none' }} />
                     </div>
                 </div>
 
                 {/* Status filter tabs */}
                 <div style={{ display: 'flex', gap: 5, padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
-                    {[['all','All'],['active','Active'],['pending','Pending'],['resolved','Resolved']].map(([key, label]) => (
+                    {[['all',UI_TEXT.all],['active',UI_TEXT.active],['pending',UI_TEXT.pending],['resolved',UI_TEXT.resolved]].map(([key, label]) => (
                         <button key={key} onClick={() => setStatusFilter(key)}
                             style={{ padding: '4px 11px', borderRadius: 6, border: '1px solid var(--border)', cursor: 'pointer', fontSize: 11.5, fontWeight: 600,
                                 background: statusFilter === key ? '#3b82f6' : 'var(--bg3)',
@@ -239,11 +283,25 @@ export default function LiveChat() {
 
                 {/* Conversation list */}
                 <div style={{ flex: 1, overflowY: 'auto' }}>
-                    {filtered.length === 0 ? (
+                    {loading ? (
+                        Array.from({ length: 5 }).map((_, i) => (
+                            <div key={i} style={{ display: 'flex', gap: 10, padding: '11px 14px', borderBottom: '1px solid var(--border)' }}>
+                                <Skeleton width="42px" height="42px" circle />
+                                <div style={{ flex: 1 }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                                        <Skeleton width="60%" height="14px" />
+                                        <Skeleton width="40px" height="11px" />
+                                    </div>
+                                    <Skeleton width="80%" height="11px" style={{ marginBottom: 4 }} />
+                                    <Skeleton width="100%" height="12px" />
+                                </div>
+                            </div>
+                        ))
+                    ) : filtered.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--txt3)' }}>
                             <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ opacity: .25, display: 'block', margin: '0 auto 12px' }}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                            <div style={{ fontSize: 13, fontWeight: 500 }}>No conversations yet</div>
-                            <div style={{ fontSize: 12, marginTop: 4 }}>Incoming messages will appear here automatically</div>
+                            <div style={{ fontSize: 13, fontWeight: 500 }}>{UI_TEXT.noConversations}</div>
+                            <div style={{ fontSize: 12, marginTop: 4 }}>{UI_TEXT.noConversationsHint}</div>
                         </div>
                     ) : filtered.map(conv => (
                         <div key={conv.id} onClick={() => selectConversation(conv)}
@@ -315,7 +373,7 @@ export default function LiveChat() {
                         {messages.length === 0 ? (
                             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10, color: 'var(--txt3)' }}>
                                 <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" style={{ opacity: .2 }}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                                <div style={{ fontSize: 13 }}>No messages yet</div>
+                                <div style={{ fontSize: 13 }}>{UI_TEXT.noMessages}</div>
                             </div>
                         ) : messages.map(msg => (
                             <div key={msg.id} style={{ display: 'flex', justifyContent: msg.fromMe ? 'flex-end' : 'flex-start', alignItems: 'flex-end', gap: 8 }}>
@@ -350,7 +408,7 @@ export default function LiveChat() {
                             value={msgInput}
                             onChange={e => setMsgInput(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-                            placeholder="Type a message..."
+                            placeholder={UI_TEXT.typeMessage}
                             style={{ flex: 1, padding: '10px 16px', border: '1px solid var(--border)', borderRadius: 24, background: 'var(--bg3)', color: 'var(--txt)', fontSize: 13.5, outline: 'none' }}
                         />
                         <button onClick={sendMessage} disabled={sending || !msgInput.trim()}
@@ -365,8 +423,8 @@ export default function LiveChat() {
             ) : (
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--txt3)', flexDirection: 'column', gap: 14 }}>
                     <svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" style={{ opacity: .18 }}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                    <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--txt2)' }}>Select a conversation</div>
-                    <div style={{ fontSize: 13, color: 'var(--txt3)' }}>Choose a conversation from the list to start chatting</div>
+                    <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--txt2)' }}>{UI_TEXT.selectConversation}</div>
+                    <div style={{ fontSize: 13, color: 'var(--txt3)' }}>{UI_TEXT.selectConversationHint}</div>
                 </div>
             )}
 
@@ -390,27 +448,27 @@ export default function LiveChat() {
 
                     {/* Contact Info */}
                     <div style={{ background: 'var(--bg3)', borderRadius: 10, padding: '11px 13px' }}>
-                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 8, color: 'var(--txt)' }}>Contact Info</div>
+                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 8, color: 'var(--txt)' }}>{UI_TEXT.contactInfo}</div>
                         <div style={{ fontSize: 12, color: 'var(--txt3)', marginBottom: 5, display: 'flex', gap: 7, alignItems: 'center' }}>
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 7L2 7"/></svg>
-                            No email
+                            {UI_TEXT.noEmail}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--txt3)', display: 'flex', gap: 7, alignItems: 'center' }}>
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 00-8 0v2"/></svg>
-                            No company
+                            {UI_TEXT.noCompany}
                         </div>
                     </div>
 
                     {/* Conversation Stats */}
                     <div style={{ background: 'var(--bg3)', borderRadius: 10, padding: '11px 13px' }}>
-                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 10, color: 'var(--txt)' }}>Conversation Stats</div>
+                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 10, color: 'var(--txt)' }}>{UI_TEXT.conversationStats}</div>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                             <div style={{ background: 'var(--bg2)', borderRadius: 8, padding: '8px 10px' }}>
-                                <div style={{ fontSize: 10, color: 'var(--txt3)', marginBottom: 2 }}>Messages</div>
+                                <div style={{ fontSize: 10, color: 'var(--txt3)', marginBottom: 2 }}>{UI_TEXT.messages}</div>
                                 <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--txt)' }}>{messages.length}</div>
                             </div>
                             <div style={{ background: 'var(--bg2)', borderRadius: 8, padding: '8px 10px' }}>
-                                <div style={{ fontSize: 10, color: 'var(--txt3)', marginBottom: 2 }}>Status</div>
+                                <div style={{ fontSize: 10, color: 'var(--txt3)', marginBottom: 2 }}>{UI_TEXT.status}</div>
                                 <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'capitalize', color: STATUS_STYLE[chat.status]?.color }}>{chat.status}</div>
                             </div>
                         </div>
@@ -419,23 +477,23 @@ export default function LiveChat() {
                     {/* Notes */}
                     <div style={{ background: 'var(--bg3)', borderRadius: 10, padding: '11px 13px' }}>
                         <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--txt)' }}>
-                            Notes
+                            {UI_TEXT.notes}
                             <button onClick={() => setAddingNote(true)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--txt2)', fontSize: 20, lineHeight: 1, padding: 0 }}>+</button>
                         </div>
                         {addingNote && (
                             <div style={{ marginBottom: 8 }}>
-                                <textarea value={noteText} onChange={e => setNoteText(e.target.value)} placeholder="Add a note..." rows={2}
+                                <textarea value={noteText} onChange={e => setNoteText(e.target.value)} placeholder={UI_TEXT.addNote} rows={2}
                                     style={{ width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg2)', color: 'var(--txt)', fontSize: 12, resize: 'none', outline: 'none', fontFamily: 'inherit' }} />
                                 <div style={{ display: 'flex', gap: 5, marginTop: 4 }}>
                                     <button onClick={() => { setAddingNote(false); setNoteText(''); }}
-                                        style={{ flex: 1, padding: '4px', border: '1px solid var(--border)', borderRadius: 5, background: 'none', color: 'var(--txt2)', cursor: 'pointer', fontSize: 11 }}>Cancel</button>
+                                        style={{ flex: 1, padding: '4px', border: '1px solid var(--border)', borderRadius: 5, background: 'none', color: 'var(--txt2)', cursor: 'pointer', fontSize: 11 }}>{UI_TEXT.cancel}</button>
                                     <button onClick={addNote} disabled={savingNote || !noteText.trim()}
-                                        style={{ flex: 1, padding: '4px', border: 'none', borderRadius: 5, background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 600, opacity: savingNote ? .7 : 1 }}>Save</button>
+                                        style={{ flex: 1, padding: '4px', border: 'none', borderRadius: 5, background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 600, opacity: savingNote ? .7 : 1 }}>{UI_TEXT.save}</button>
                                 </div>
                             </div>
                         )}
                         {(chat.notes || []).length === 0 && !addingNote ? (
-                            <div style={{ fontSize: 12, color: 'var(--txt3)', textAlign: 'center', padding: '6px 0' }}>No notes yet</div>
+                            <div style={{ fontSize: 12, color: 'var(--txt3)', textAlign: 'center', padding: '6px 0' }}>{UI_TEXT.noNotes}</div>
                         ) : (chat.notes || []).map(n => (
                             <div key={n.id} style={{ fontSize: 12, color: 'var(--txt2)', background: 'var(--bg2)', borderRadius: 6, padding: '6px 8px', marginBottom: 5, display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                                 <span style={{ flex: 1, lineHeight: 1.4 }}>{n.text}</span>
@@ -446,32 +504,32 @@ export default function LiveChat() {
 
                     {/* Quick Actions */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontWeight: 600, fontSize: 12, color: 'var(--txt)', marginBottom: 2 }}>Quick Actions</div>
+                        <div style={{ fontWeight: 600, fontSize: 12, color: 'var(--txt)', marginBottom: 2 }}>{UI_TEXT.quickActions}</div>
                         {chat.status !== 'resolved' && (
                             <button onClick={() => setStatus('resolved')}
                                 style={{ padding: '10px', border: 'none', borderRadius: 8, background: '#22c55e', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                                Mark as Resolved
+                                {UI_TEXT.markResolved}
                             </button>
                         )}
                         {chat.status !== 'pending' && (
                             <button onClick={() => setStatus('pending')}
                                 style={{ padding: '10px', border: 'none', borderRadius: 8, background: '#ca8a04', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                Mark as Pending
+                                {UI_TEXT.markPending}
                             </button>
                         )}
                         {chat.status !== 'active' && (
                             <button onClick={() => setStatus('active')}
                                 style={{ padding: '10px', border: 'none', borderRadius: 8, background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                                Mark as Active
+                                {UI_TEXT.markActive}
                             </button>
                         )}
                         <button onClick={() => setStatus('archived')}
                             style={{ padding: '10px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg3)', color: 'var(--txt2)', cursor: 'pointer', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
-                            Archive Conversation
+                            {UI_TEXT.archive}
                         </button>
                     </div>
                 </div>
